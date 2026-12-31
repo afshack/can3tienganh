@@ -98,7 +98,7 @@ export interface VfxSpriteDefinition {
 export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   slash_claw: {
     key: 'slash_claw',
-    src: '/assets/vfx/slash_claw.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/slash_claw.png',
     category: 'slash',
     label: "Tam trảo cào xé",
     sourceId: 'melee/claw-swipe',
@@ -117,7 +117,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   slash_double: {
     key: 'slash_double',
-    src: '/assets/vfx/slash_double.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/slash_double.png',
     category: 'slash',
     label: "Song trảm chữ X",
     sourceId: 'melee/double-slash',
@@ -136,7 +136,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   slash_heavy: {
     key: 'slash_heavy',
-    src: '/assets/vfx/slash_heavy.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/slash_heavy.png',
     category: 'slash',
     label: "Trọng trảm bổ đất",
     sourceId: 'melee/heavy-cleave',
@@ -155,7 +155,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   slash_scythe: {
     key: 'slash_scythe',
-    src: '/assets/vfx/slash_scythe.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/slash_scythe.png',
     category: 'slash',
     label: "Lưỡi hái u minh",
     sourceId: 'melee/scythe-reap',
@@ -174,7 +174,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   slash_spin: {
     key: 'slash_spin',
-    src: '/assets/vfx/slash_spin.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/slash_spin.png',
     category: 'slash',
     label: "Xoay kiếm toàn vòng",
     sourceId: 'melee/spin-slash',
@@ -193,7 +193,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   slash_sword: {
     key: 'slash_sword',
-    src: '/assets/vfx/slash_sword.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/slash_sword.png',
     category: 'slash',
     label: "Kiếm chém nhanh",
     sourceId: 'melee/sword-slash',
@@ -212,7 +212,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   slash_thrust: {
     key: 'slash_thrust',
-    src: '/assets/vfx/slash_thrust.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/slash_thrust.png',
     category: 'slash',
     label: "Đâm xuyên phá giáp",
     sourceId: 'melee/thrust',
@@ -231,7 +231,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   proj_energy_disc: {
     key: 'proj_energy_disc',
-    src: '/assets/vfx/proj_energy_disc.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/proj_energy_disc.png',
     category: 'projectile',
     label: "Đĩa khí công xoay",
     sourceId: 'projectiles/energy-disc',
@@ -250,7 +250,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   proj_fireball: {
     key: 'proj_fireball',
-    src: '/assets/vfx/proj_fireball.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/proj_fireball.png',
     category: 'projectile',
     label: "Cầu lửa bay",
     sourceId: 'fire/fireball',
@@ -269,7 +269,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   proj_ice_lance: {
     key: 'proj_ice_lance',
-    src: '/assets/vfx/proj_ice_lance.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/proj_ice_lance.png',
     category: 'projectile',
     label: "Thương băng bay",
     sourceId: 'ice/ice-lance',
@@ -288,7 +288,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   proj_laser_bolt: {
     key: 'proj_laser_bolt',
-    src: '/assets/vfx/proj_laser_bolt.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/proj_laser_bolt.png',
     category: 'projectile',
     label: "Tia laser xuyên",
     sourceId: 'projectiles/laser-bolt',
@@ -307,7 +307,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   proj_plasma: {
     key: 'proj_plasma',
-    src: '/assets/vfx/proj_plasma.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/proj_plasma.png',
     category: 'projectile',
     label: "Đạn plasma",
     sourceId: 'projectiles/plasma-shot',
@@ -326,7 +326,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   beam_arcane: {
     key: 'beam_arcane',
-    src: '/assets/vfx/beam_arcane.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/beam_arcane.png',
     category: 'beam',
     label: "Chùm tia năng lượng",
     sourceId: 'arcane/arcane-beam',
@@ -345,7 +345,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   beam_fire_breath: {
     key: 'beam_fire_breath',
-    src: '/assets/vfx/beam_fire_breath.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/beam_fire_breath.png',
     category: 'beam',
     label: "Luồng hỏa diễm",
     sourceId: 'fire/fire-breath',
@@ -364,7 +364,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   impact_anime_frame: {
     key: 'impact_anime_frame',
-    src: '/assets/vfx/impact_anime_frame.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/impact_anime_frame.png',
     category: 'impact',
     label: "Chớp anime impact",
     sourceId: 'impacts/impact-frame',
@@ -383,7 +383,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   impact_blunt: {
     key: 'impact_blunt',
-    src: '/assets/vfx/impact_blunt.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/impact_blunt.png',
     category: 'impact',
     label: "Va chạm trọng kích",
     sourceId: 'impacts/blunt-hit',
@@ -402,7 +402,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   impact_crit: {
     key: 'impact_crit',
-    src: '/assets/vfx/impact_crit.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/impact_crit.png',
     category: 'impact',
     label: "Đòn chí mạng",
     sourceId: 'impacts/crit-hit',
@@ -421,7 +421,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   impact_ground_slam: {
     key: 'impact_ground_slam',
-    src: '/assets/vfx/impact_ground_slam.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/impact_ground_slam.png',
     category: 'impact',
     label: "Nện đất nứt vỡ",
     sourceId: 'impacts/ground-slam',
@@ -440,7 +440,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   impact_hit_spark: {
     key: 'impact_hit_spark',
-    src: '/assets/vfx/impact_hit_spark.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/impact_hit_spark.png',
     category: 'impact',
     label: "Tia lửa trúng đòn",
     sourceId: 'impacts/hit-spark',
@@ -459,7 +459,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   impact_parry: {
     key: 'impact_parry',
-    src: '/assets/vfx/impact_parry.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/impact_parry.png',
     category: 'impact',
     label: "Đỡ kiếm va chạm",
     sourceId: 'impacts/parry',
@@ -478,7 +478,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   exp_big: {
     key: 'exp_big',
-    src: '/assets/vfx/exp_big.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/exp_big.png',
     category: 'explosion',
     label: "Đại bạo tạc hạ Boss",
     sourceId: 'explosions/big-explosion',
@@ -497,7 +497,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   exp_dark: {
     key: 'exp_dark',
-    src: '/assets/vfx/exp_dark.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/exp_dark.png',
     category: 'explosion',
     label: "Nổ hắc ám hư vô",
     sourceId: 'shadow/dark-explosion',
@@ -516,7 +516,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   exp_implosion: {
     key: 'exp_implosion',
-    src: '/assets/vfx/exp_implosion.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/exp_implosion.png',
     category: 'explosion',
     label: "Hấp tinh sụp đổ",
     sourceId: 'explosions/implosion',
@@ -535,7 +535,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   exp_plasma: {
     key: 'exp_plasma',
-    src: '/assets/vfx/exp_plasma.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/exp_plasma.png',
     category: 'explosion',
     label: "Nổ năng lượng plasma",
     sourceId: 'explosions/plasma-explosion',
@@ -554,7 +554,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   exp_small: {
     key: 'exp_small',
-    src: '/assets/vfx/exp_small.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/exp_small.png',
     category: 'explosion',
     label: "Vụ nổ nhỏ",
     sourceId: 'explosions/small-explosion',
@@ -573,7 +573,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   lightning_chain: {
     key: 'lightning_chain',
-    src: '/assets/vfx/lightning_chain.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/lightning_chain.png',
     category: 'lightning',
     label: "Lôi điện liên hoàn",
     sourceId: 'lightning/chain-lightning',
@@ -592,7 +592,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   lightning_strike: {
     key: 'lightning_strike',
-    src: '/assets/vfx/lightning_strike.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/lightning_strike.png',
     category: 'lightning',
     label: "Sét giáng thiên kiếp",
     sourceId: 'lightning/lightning-strike',
@@ -611,7 +611,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   lightning_thunderclap: {
     key: 'lightning_thunderclap',
-    src: '/assets/vfx/lightning_thunderclap.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/lightning_thunderclap.png',
     category: 'lightning',
     label: "Sấm nổ chấn địa",
     sourceId: 'lightning/thunderclap',
@@ -630,7 +630,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   lightning_zap: {
     key: 'lightning_zap',
-    src: '/assets/vfx/lightning_zap.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/lightning_zap.png',
     category: 'lightning',
     label: "Tia điện giật trúng đòn",
     sourceId: 'lightning/zap-hit',
@@ -649,7 +649,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   aura_charge: {
     key: 'aura_charge',
-    src: '/assets/vfx/aura_charge.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/aura_charge.png',
     category: 'aura',
     label: "Tụ lực linh khí",
     sourceId: 'arcane/spell-charge',
@@ -668,7 +668,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   aura_heal: {
     key: 'aura_heal',
-    src: '/assets/vfx/aura_heal.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/aura_heal.png',
     category: 'aura',
     label: "Hồi phục sinh lực",
     sourceId: 'holy/heal',
@@ -687,7 +687,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   aura_mana_burst: {
     key: 'aura_mana_burst',
-    src: '/assets/vfx/aura_mana_burst.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/aura_mana_burst.png',
     category: 'aura',
     label: "Bùng nổ chân nguyên",
     sourceId: 'arcane/mana-burst',
@@ -706,7 +706,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   aura_rune_circle: {
     key: 'aura_rune_circle',
-    src: '/assets/vfx/aura_rune_circle.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/aura_rune_circle.png',
     category: 'aura',
     label: "Vòng trận pháp cổ",
     sourceId: 'arcane/rune-circle',
@@ -725,7 +725,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   shield_block: {
     key: 'shield_block',
-    src: '/assets/vfx/shield_block.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/shield_block.png',
     category: 'shield',
     label: "Khiên năng lượng đỡ đòn",
     sourceId: 'impacts/shield-block',
@@ -744,7 +744,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   shield_divine: {
     key: 'shield_divine',
-    src: '/assets/vfx/shield_divine.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/shield_divine.png',
     category: 'shield',
     label: "Khiên hộ thể ánh sáng",
     sourceId: 'holy/divine-shield',
@@ -763,7 +763,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   dust_heavy_landing: {
     key: 'dust_heavy_landing',
-    src: '/assets/vfx/dust_heavy_landing.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/dust_heavy_landing.png',
     category: 'dust',
     label: "Bụi đáp đất mạnh",
     sourceId: 'impacts/heavy-landing',
@@ -782,7 +782,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   dust_poof: {
     key: 'dust_poof',
-    src: '/assets/vfx/dust_poof.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/dust_poof.png',
     category: 'dust',
     label: "Khói tan biến",
     sourceId: 'spawn/poof',
@@ -801,7 +801,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   dash_blink_in: {
     key: 'dash_blink_in',
-    src: '/assets/vfx/dash_blink_in.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/dash_blink_in.png',
     category: 'dash',
     label: "Dịch chuyển xuất hiện",
     sourceId: 'arcane/blink-in',
@@ -820,7 +820,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   dash_blink_out: {
     key: 'dash_blink_out',
-    src: '/assets/vfx/dash_blink_out.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/dash_blink_out.png',
     category: 'dash',
     label: "Dịch chuyển biến mất",
     sourceId: 'arcane/blink-out',
@@ -839,7 +839,7 @@ export const VFX_MANIFEST: Readonly<Record<VfxKey, VfxSpriteDefinition>> = {
   },
   dash_haste: {
     key: 'dash_haste',
-    src: '/assets/vfx/dash_haste.png',
+    src: 'https://cdn.jsdelivr.net/gh/afshack/can3tienganh@a98aaa92f8fc16b6e749ad2ad8a0e8dc056abf86/public/assets/vfx/dash_haste.png',
     category: 'dash',
     label: "Tàn ảnh lướt nhanh",
     sourceId: 'status/haste',
