@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   GitBranch,
   Loader2,
+  PenLine,
   PenTool,
   PlusCircle,
   RefreshCw,
@@ -719,9 +720,9 @@ export function SelectionAiLookup({
           role="region"
           aria-label="Thanh tra từ AI khi tô xanh"
           onClick={(e) => e.stopPropagation()}
-          className="pointer-events-none fixed inset-x-0 bottom-[calc(70px+env(safe-area-inset-bottom))] z-[120] px-3 lg:bottom-5 lg:pl-[92px]"
+          className="pointer-events-none fixed inset-x-0 top-[calc(64px+env(safe-area-inset-top))] z-[120] px-3 lg:top-5 lg:pl-[92px]"
         >
-          <div className="animate-sheet-up pointer-events-auto mx-auto max-w-2xl rounded-[4px] border-2 border-[#2A1810] bg-[#2B1A10] p-2.5 shadow-[inset_0_2px_0_#5C3B28,0_5px_0_rgba(20,10,6,0.65)] sm:p-3">
+          <div className="animate-glass-enter pointer-events-auto mx-auto max-w-2xl rounded-[4px] border-2 border-[#2A1810] bg-[#2B1A10] p-2.5 shadow-[inset_0_2px_0_#5C3B28,0_5px_0_rgba(20,10,6,0.65)] sm:p-3">
             <div className="flex items-center justify-between gap-2 px-1 pb-2">
               <div className="flex min-w-0 items-center gap-2">
                 <span className="pixel-btn-gold flex h-6 w-6 shrink-0 items-center justify-center p-0">
@@ -791,11 +792,11 @@ export function SelectionAiLookup({
             e.stopPropagation();
             if (e.target === e.currentTarget) handleCloseModal();
           }}
-          className="animate-modal-backdrop pixel-modal-backdrop fixed inset-0 z-[130] flex items-end justify-center p-0 sm:items-center sm:p-4"
+          className="animate-modal-backdrop pixel-modal-backdrop fixed inset-0 z-[130] flex items-end justify-center p-0 sm:items-center sm:p-4 lg:items-stretch lg:justify-end"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="pixel-modal animate-sheet-up flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden"
+            className="pixel-modal animate-sheet-up flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden lg:max-h-full lg:max-w-md"
           >
             {/* Modal Header */}
             <div className="flex items-start justify-between gap-3 border-b-2 border-[#D4BA94] px-5 py-4">
@@ -966,7 +967,7 @@ export function SelectionAiLookup({
               {loading ? (
                 <div className="space-y-3 py-4">
                   <div className="flex items-center gap-2 text-xs font-semibold text-[#9E4F19]">
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <PenLine className="ui-writing h-4 w-4" />
                     <span>Gia sư AI đang phân tích ngắn gọn...</span>
                   </div>
                   <div className="h-4 w-3/5 animate-pulse rounded-[2px] bg-[#D4BA94]/60" />

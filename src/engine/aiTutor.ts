@@ -9,7 +9,7 @@ const AI_MNEMONIC_CACHE_MAX_ENTRIES = 150;
 const AI_SENTENCE_CACHE_STORAGE_KEY = 'can3_ai_sentence_cache_v1';
 const AI_SENTENCE_CACHE_MAX_ENTRIES = 120;
 
-const AI_FETCH_TIMEOUT_MS = 25000;
+const AI_FETCH_TIMEOUT_MS = 50000;
 const DIRECT_GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
 const DIRECT_GROQ_MODELS = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'] as const;
 const DIRECT_GEMINI_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';

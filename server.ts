@@ -17,16 +17,15 @@ const DEFAULT_FAST_GEMINI_MODELS = [
   'gemini-helium',
 ] as const;
 const DEFAULT_SMART_GEMINI_MODELS = [
-  'gemini-3.5-flash-lite',
   'gemini-helium',
-  'gemini-4-hydrogen',
+  'gemini-3.5-flash-lite',
 ] as const;
 
 // Timeouts & Circuit Breaker
 const GROQ_ATTEMPT_TIMEOUT_MS = 8_000;
 const GEMINI_ATTEMPT_TIMEOUT_MS = 12_000;
-const GEMINI_THINKING_TIMEOUT_MS = 20_000;
-const TOTAL_REQUEST_BUDGET_MS = 23_000;
+const GEMINI_THINKING_TIMEOUT_MS = 30_000;
+const TOTAL_REQUEST_BUDGET_MS = 45_000;
 const MIN_ATTEMPT_REMAINING_MS = 1_000;
 const COOLDOWN_MS = 90_000;
 const TRANSIENT_COOLDOWN_MS = 15_000;
@@ -985,7 +984,12 @@ async function callGeminiModel(
   timeoutMs: number,
 ): Promise<ExtractedModelOutput> {
   const ai = getGeminiClient(apiKey);
-  const thinkingLevel = isGeminiThinkingModel(model) ? 'low' : 'minimal';
+  const thinkingLevel =
+    model === 'gemini-helium' && params.fastEndpoint
+      ? 'minimal'
+      : isGeminiThinkingModel(model)
+        ? 'low'
+        : 'minimal';
   const payload: Record<string, unknown> = {
     model,
     input: toInteractionInput(params.contents),
@@ -1028,7 +1032,7 @@ async function generateWithResilience(
 ): Promise<ExtractedModelOutput> {
   const deadlineAt = Date.now() + TOTAL_REQUEST_BUDGET_MS;
   const summary = createFailureSummary();
-  let lastInvalid: ExtractedModelOutput | null = null;
+  let lastInvalid = null as ExtractedModelOutput | null;
 
   const remainingTimeout = (capMs: number): number => {
     const rem = deadlineAt - Date.now();
@@ -1036,6 +1040,7 @@ async function generateWithResilience(
     return Math.min(capMs, rem);
   };
 
+  const runGroq = async (): Promise<ExtractedModelOutput | null> => {
   // Layer 1: Groq (priority when any gsk_ key is present — 8s cap per attempt)
   if (keyPool.groqKeys.length > 0) {
     const groqModels = getGroqModelChain();
@@ -1078,7 +1083,10 @@ async function generateWithResilience(
       if (remainingTimeout(GROQ_ATTEMPT_TIMEOUT_MS) === 0) break;
     }
   }
+    return null;
+  };
 
+  const runGemini = async (): Promise<ExtractedModelOutput | null> => {
   // Layer 2: Gemini SDK (12s cap per attempt across every key x stable model chain)
   if (keyPool.geminiKeys.length > 0) {
     const geminiModels = getGeminiModelChain(Boolean(params.fastEndpoint));
@@ -1144,6 +1152,14 @@ async function generateWithResilience(
         }
       }
     }
+  }
+    return null;
+  };
+
+  const layers = params.fastEndpoint ? [runGroq, runGemini] : [runGemini, runGroq];
+  for (const run of layers) {
+    const result = await run();
+    if (result) return result;
   }
 
   if (lastInvalid?.text) {
@@ -1896,7 +1912,53 @@ async function startServer() {
       emittedAny = true;
     };
 
-    // Groq streaming first if available
+    // Gemini streaming first
+    if (!clientClosed && keyPool.geminiKeys.length > 0) {
+      for (const model of getGeminiModelChain(false)) {
+        if (clientClosed) break;
+        for (const apiKey of rotateKeys(keyPool.geminiKeys, `gemini-s:${model}`)) {
+          const timeoutMs = remaining(getGeminiTimeoutCap(model));
+          if (timeoutMs === 0 || clientClosed) break;
+          const keyHash = hashApiKey(apiKey);
+          if (isCoolingDown('gemini', keyHash, model)) {
+            summary.allCooledDown = true;
+            continue;
+          }
+          try {
+            const sent = await streamGeminiToResponse(
+              apiKey,
+              model,
+              contents,
+              ENGLISH_EXPERT_SYSTEM_INSTRUCTION,
+              timeoutMs,
+              () => clientClosed,
+              emitChunk,
+            );
+            if (sent || clientClosed) {
+              if (!res.writableEnded) res.end();
+              return;
+            }
+          } catch (err) {
+            if (emittedAny || clientClosed) {
+              if (!res.writableEnded) res.end();
+              return;
+            }
+            const kind = classifyError(err);
+            console.error(`[AI Stream] Gemini failed (${model}, ${kind}):`, sanitizeLogError(err));
+            recordFailure(summary, kind, err);
+            if (kind === 'not_found') {
+              markModelDisabled('gemini', model);
+              break;
+            }
+            if (kind === 'rate_limit' || kind === 'overloaded' || kind === 'timeout') {
+              markCooldown('gemini', keyHash, model);
+            }
+          }
+        }
+      }
+    }
+
+    // Groq streaming fallback
     if (keyPool.groqKeys.length > 0) {
       for (const model of getGroqModelChain()) {
         if (clientClosed) break;
@@ -1942,51 +2004,6 @@ async function startServer() {
       }
     }
 
-    // Gemini streaming fallback
-    if (!clientClosed && keyPool.geminiKeys.length > 0) {
-      for (const model of getGeminiModelChain(false)) {
-        if (clientClosed) break;
-        for (const apiKey of rotateKeys(keyPool.geminiKeys, `gemini-s:${model}`)) {
-          const timeoutMs = remaining(GEMINI_ATTEMPT_TIMEOUT_MS);
-          if (timeoutMs === 0 || clientClosed) break;
-          const keyHash = hashApiKey(apiKey);
-          if (isCoolingDown('gemini', keyHash, model)) {
-            summary.allCooledDown = true;
-            continue;
-          }
-          try {
-            const sent = await streamGeminiToResponse(
-              apiKey,
-              model,
-              contents,
-              ENGLISH_EXPERT_SYSTEM_INSTRUCTION,
-              timeoutMs,
-              () => clientClosed,
-              emitChunk,
-            );
-            if (sent || clientClosed) {
-              if (!res.writableEnded) res.end();
-              return;
-            }
-          } catch (err) {
-            if (emittedAny || clientClosed) {
-              if (!res.writableEnded) res.end();
-              return;
-            }
-            const kind = classifyError(err);
-            console.error(`[AI Stream] Gemini failed (${model}, ${kind}):`, sanitizeLogError(err));
-            recordFailure(summary, kind, err);
-            if (kind === 'not_found') {
-              markModelDisabled('gemini', model);
-              break;
-            }
-            if (kind === 'rate_limit' || kind === 'overloaded' || kind === 'timeout') {
-              markCooldown('gemini', keyHash, model);
-            }
-          }
-        }
-      }
-    }
 
     if (clientClosed || res.writableEnded) return;
     if (summary.lastErr || summary.allCooledDown) {
@@ -2076,7 +2093,7 @@ async function startServer() {
         `Các trường bắt buộc (viết thật súc tích): term, ipa, pos, cefr (B1|B2|C1|C2), group (SINGLE_WORD|COLLOCATION|PHRASAL_VERB|IDIOM), meaning_vi (1 dòng ngắn), meaning_vi_nuance (<=70 ký tự), example_en (10–15 từ), example_vi, physics_example_en (ngắn hoặc ""), physics_example_vi ("" nếu không có), physics_tag (Nhiệt|Khí|Từ|Hạt nhân|NONE), synonyms (mảng 2–3), antonyms (mảng 0–2), confusable (mảng 1–2), trap_note (1 câu ngắn), trap_type.`;
 
       const generated = await generateWithResilience(keyPool, {
-        fastEndpoint: true,
+        fastEndpoint: false,
         contents: prompt,
         systemInstruction: ENGLISH_EXPERT_SYSTEM_INSTRUCTION,
         temperature: 0.15,
@@ -2194,7 +2211,7 @@ async function startServer() {
         buildLexiconReferenceBlock([correctTerm, wrongTerm]);
 
       const generated = await generateWithResilience(keyPool, {
-        fastEndpoint: true,
+        fastEndpoint: false,
         contents: prompt,
         systemInstruction: ENGLISH_EXPERT_SYSTEM_INSTRUCTION,
         temperature: 0.2,
