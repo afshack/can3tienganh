@@ -1,0 +1,6 @@
+{
+  "name": "Căn 3 Study Group",
+  "description": "Ứng dụng học từ vựng tiếng Anh offline với thuật toán FSRS-6 và hệ thống chấm điểm thông minh — Hội ae Căn 3, Created by Trường Nhật.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
