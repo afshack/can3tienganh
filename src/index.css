@@ -4667,3 +4667,22 @@ blockquote,
     transition: none !important;
   }
 }
+
+/* === UI upgrade: tablet readability, touch targets, feedback motion === */
+@media (min-width: 600px) {
+  .text-\[9px\], .text-\[10px\] { font-size: 12px !important; }
+  .text-\[11px\], .text-\[11\.5px\] { font-size: 13px !important; }
+}
+@media (pointer: coarse) {
+  button[class*="px-"], select, input[type="text"], input[type="password"], textarea { min-height: 44px; }
+}
+.ui-stamp { position: fixed; left: 50%; top: 38%; z-index: 200; pointer-events: none; padding: 8px 20px;
+  border: 4px double currentColor; border-radius: 6px; font: 700 28px var(--font-display); white-space: nowrap;
+  color: #42611F; background: #FCF6E8; transform: translate(-50%,-50%) rotate(-8deg); animation: ui-stamp 700ms ease-out both; }
+.ui-stamp.is-wrong { color: #A94438; }
+@keyframes ui-stamp { 0% { opacity: 0; transform: translate(-50%,-50%) rotate(-8deg) scale(1.8); }
+  30%, 75% { opacity: 1; transform: translate(-50%,-50%) rotate(-8deg) scale(1); } 100% { opacity: 0; } }
+@keyframes ui-fade { 0%, 100% { opacity: 0; } 20%, 80% { opacity: 1; } }
+.ui-writing { animation: ui-write 900ms ease-in-out infinite; }
+@keyframes ui-write { 50% { transform: translate(4px,-2px) rotate(-12deg); } }
+@media (prefers-reduced-motion: reduce) { .ui-stamp { animation-name: ui-fade; } .ui-writing { animation: none; } }
