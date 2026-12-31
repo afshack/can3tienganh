@@ -13,7 +13,6 @@ import {
   EXTRA_GOKU_FORM_META,
   drawExtraGoku,
   drawExtraGokuSkillVfx,
-  getExtraGokuForm,
   isExtraGokuForm,
   resolveExtraGokuSkill,
   type ExtraGokuForm,
@@ -91,12 +90,44 @@ export const GOKU_FORM_META: Record<GokuForm, GokuFormMeta> = {
   mui: EXTRA_GOKU_FORM_META.mui,
 };
 
-export function getGokuForm(combo: number): GokuForm {
-  if (combo >= 9) return getExtraGokuForm(combo);
-  if (combo >= 6) return 'ssj3';
-  if (combo >= 4) return 'ssj2';
-  if (combo >= 2) return 'ssj1';
-  return 'base';
+export const GOKU_FORM_ORDER: readonly GokuForm[] = [
+  'base',
+  'ssj1',
+  'ssj2',
+  'ssj3',
+  'ssj4',
+  'ssg',
+  'ssbkk',
+  'mui',
+];
+
+/**
+ * Dynamically scale questions required per transformation form (capped at 10).
+ * Endless mode or invalid totalQuestions (<= 0) falls back to totalForms * 10.
+ */
+export function computeQuestionsPerForm(
+  totalQuestions: number | undefined,
+  totalForms: number,
+): number {
+  const safeForms = Math.max(1, totalForms);
+  const effectiveTotal =
+    typeof totalQuestions === 'number' && totalQuestions > 0
+      ? totalQuestions
+      : safeForms * 10;
+  return Math.min(10, Math.max(1, Math.floor(effectiveTotal / safeForms)));
+}
+
+export function getGokuForm(combo: number, totalQuestions?: number): GokuForm {
+  const safeCombo = Math.max(0, Math.floor(combo));
+  const questionsPerForm = computeQuestionsPerForm(
+    totalQuestions,
+    GOKU_FORM_ORDER.length,
+  );
+  const formIdx = Math.min(
+    GOKU_FORM_ORDER.length - 1,
+    Math.floor(safeCombo / questionsPerForm),
+  );
+  return GOKU_FORM_ORDER[formIdx];
 }
 
 export function getGokuFormRank(form: GokuForm): number {
@@ -252,7 +283,7 @@ function resolveGokuSkillRaw(
         pose: 'beam',
         color: '#fef08a',
         glow: '#f59e0b',
-        duration: 0.86,
+        duration: 0.62,
         shakeTime: 0.4,
         shakeMag: 9.8,
         isFastKill: true,
@@ -314,7 +345,7 @@ function resolveGokuSkillRaw(
         id: 'f3_thunder_barrage',
         name: 'Lôi Quang Liên Đạn',
         tier: 'fast',
-        pose: 'beam',
+        pose: 'punch',
         color: '#fef08a',
         glow: '#38bdf8',
         duration: 0.84,

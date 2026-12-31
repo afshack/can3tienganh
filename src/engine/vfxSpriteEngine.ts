@@ -307,9 +307,11 @@ interface ActiveVfxInstance {
   onComplete?: () => void;
 }
 
-const DEFAULT_MAX_CACHE_ENTRIES = 48;
-const DEFAULT_MAX_CACHE_BYTES = 48 * 1024 * 1024;
-const DEFAULT_MAX_ACTIVE_INSTANCES = 96;
+const DEFAULT_MAX_CACHE_ENTRIES = 24;
+const DEFAULT_MAX_CACHE_BYTES = 24 * 1024 * 1024;
+const DEFAULT_MAX_ACTIVE_INSTANCES = 14;
+const MAX_RECOLOR_DIMENSION = 1024;
+const MAX_RECOLOR_PIXELS = 512 * 512;
 
 function clamp(value: number, min: number, max: number): number {
   return value < min ? min : value > max ? max : value;
@@ -400,55 +402,10 @@ function getSurfaceContext(
   return ctx as OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null;
 }
 
-function rgbToHsl(r: number, g: number, b: number): [number, number, number] {
-  const rn = r / 255;
-  const gn = g / 255;
-  const bn = b / 255;
-  const max = Math.max(rn, gn, bn);
-  const min = Math.min(rn, gn, bn);
-  const l = (max + min) * 0.5;
-  if (max === min) return [0, 0, l];
-  const d = max - min;
-  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-  let h = 0;
-  if (max === rn) {
-    h = (gn - bn) / d + (gn < bn ? 6 : 0);
-  } else if (max === gn) {
-    h = (bn - rn) / d + 2;
-  } else {
-    h = (rn - gn) / d + 4;
-  }
-  return [h * 60, s, l];
-}
-
-function hueToRgb(p: number, q: number, t: number): number {
-  let tt = t;
-  if (tt < 0) tt += 1;
-  if (tt > 1) tt -= 1;
-  if (tt < 1 / 6) return p + (q - p) * 6 * tt;
-  if (tt < 1 / 2) return q;
-  if (tt < 2 / 3) return p + (q - p) * (2 / 3 - tt) * 6;
-  return p;
-}
-
-function hslToRgb(hDeg: number, s: number, l: number): [number, number, number] {
-  if (s === 0) {
-    const v = Math.round(clamp(l, 0, 1) * 255);
-    return [v, v, v];
-  }
-  const h = normalizeHue(hDeg) / 360;
-  const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
-  const p = 2 * l - q;
-  return [
-    Math.round(clamp(hueToRgb(p, q, h + 1 / 3), 0, 1) * 255),
-    Math.round(clamp(hueToRgb(p, q, h), 0, 1) * 255),
-    Math.round(clamp(hueToRgb(p, q, h - 1 / 3), 0, 1) * 255),
-  ];
-}
-
 /**
- * Recolor an entire spritesheet ONCE onto an offscreen canvas.
- * Preserves alpha, pixel sharpness, and bright white-hot energy cores.
+ * Lightweight one-time offscreen tint using `source-atop` (zero `getImageData` pixel scans).
+ * Preserves transparent pixels and avoids frame spikes on mobile GPUs.
+ * Oversized sheets return null so the engine falls back to the original image + `'lighter'` blend.
  */
 function buildRecoloredSheet(
   source: HTMLImageElement,
@@ -456,7 +413,21 @@ function buildRecoloredSheet(
 ): CachedSheetEntry | null {
   const width = source.naturalWidth || source.width;
   const height = source.naturalHeight || source.height;
-  if (width <= 0 || height <= 0) return null;
+  if (
+    width <= 0 ||
+    height <= 0 ||
+    width > MAX_RECOLOR_DIMENSION ||
+    height > MAX_RECOLOR_DIMENSION ||
+    width * height > MAX_RECOLOR_PIXELS
+  ) {
+    return null;
+  }
+
+  const { tintRgb, tintStrength } = spec;
+  if (!tintRgb || tintStrength <= 0) {
+    // Skip expensive pixel-level hue/sat manipulation; caller falls back cleanly to original sheet + 'lighter'.
+    return null;
+  }
 
   const surface = createSurface(width, height);
   if (!surface) return null;
@@ -465,78 +436,16 @@ function buildRecoloredSheet(
   if (!ctx) return null;
 
   ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, width, height);
   ctx.drawImage(source, 0, 0);
 
-  let imgData: ImageData;
-  try {
-    imgData = ctx.getImageData(0, 0, width, height);
-  } catch {
-    return null;
-  }
+  // Single GPU-friendly tint pass restricted to opaque pixels only
+  ctx.globalCompositeOperation = 'source-atop';
+  const alpha = clamp(tintStrength * 0.68, 0.12, 0.72);
+  ctx.fillStyle = `rgba(${tintRgb[0]}, ${tintRgb[1]}, ${tintRgb[2]}, ${alpha.toFixed(2)})`;
+  ctx.fillRect(0, 0, width, height);
+  ctx.globalCompositeOperation = 'source-over';
 
-  const data = imgData.data;
-  const len = data.length;
-  const { hueShift, tintRgb, tintStrength, saturation, brightness } = spec;
-  const applyTint = tintRgb !== null && tintStrength > 0;
-  const applyHue = hueShift !== 0;
-  const applySat = Math.abs(saturation - 1) >= 0.005;
-  const applyBri = Math.abs(brightness - 1) >= 0.005;
-  const tr = tintRgb ? tintRgb[0] : 0;
-  const tg = tintRgb ? tintRgb[1] : 0;
-  const tb = tintRgb ? tintRgb[2] : 0;
-
-  for (let i = 0; i < len; i += 4) {
-    const a = data[i + 3];
-    if (a === 0) continue;
-
-    let r = data[i];
-    let g = data[i + 1];
-    let b = data[i + 2];
-
-    if (applyTint) {
-      // Luminance-preserving tint keeps highlights white-hot while dyeing mid/dark tones cleanly.
-      const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-      let mr: number;
-      let mg: number;
-      let mb: number;
-      if (lum <= 0.62) {
-        const k = lum / 0.62;
-        mr = tr * k;
-        mg = tg * k;
-        mb = tb * k;
-      } else {
-        const k = (lum - 0.62) / 0.38;
-        mr = tr + (255 - tr) * k;
-        mg = tg + (255 - tg) * k;
-        mb = tb + (255 - tb) * k;
-      }
-      r = r + (mr - r) * tintStrength;
-      g = g + (mg - g) * tintStrength;
-      b = b + (mb - b) * tintStrength;
-    }
-
-    if (applyHue || applySat) {
-      const [h, s, l] = rgbToHsl(r, g, b);
-      const nh = applyHue ? h + hueShift : h;
-      const ns = applySat ? clamp(s * saturation, 0, 1) : s;
-      const rgb = hslToRgb(nh, ns, l);
-      r = rgb[0];
-      g = rgb[1];
-      b = rgb[2];
-    }
-
-    if (applyBri) {
-      r *= brightness;
-      g *= brightness;
-      b *= brightness;
-    }
-
-    data[i] = r < 0 ? 0 : r > 255 ? 255 : Math.round(r);
-    data[i + 1] = g < 0 ? 0 : g > 255 ? 255 : Math.round(g);
-    data[i + 2] = b < 0 ? 0 : b > 255 ? 255 : Math.round(b);
-  }
-
-  ctx.putImageData(imgData, 0, 0);
   return { surface, byteSize: width * height * 4 };
 }
 
@@ -548,6 +457,7 @@ export class VfxSpriteEngine {
   private readonly images = new Map<VfxKey, HTMLImageElement>();
   private readonly statuses = new Map<VfxKey, AssetStatus>();
   private readonly recolorCache = new Map<string, CachedSheetEntry>();
+  private readonly skippedRecolorKeys = new Set<string>();
   private readonly instances: ActiveVfxInstance[] = [];
 
   private readonly maxCacheEntries: number;
@@ -629,7 +539,8 @@ export class VfxSpriteEngine {
     this.ensureLoading(options.key);
 
     if (this.instances.length >= this.maxActiveInstances) {
-      this.instances.shift();
+      const evictIdx = this.instances.findIndex((item) => !item.loop);
+      this.instances.splice(evictIdx !== -1 ? evictIdx : 0, 1);
     }
 
     const baseScale = options.scale ?? 1;
@@ -679,6 +590,7 @@ export class VfxSpriteEngine {
   /** Clear recolored offscreen canvas cache to reclaim RAM */
   public clearCache(): void {
     this.recolorCache.clear();
+    this.skippedRecolorKeys.clear();
     this.cacheBytes = 0;
   }
 
@@ -696,7 +608,7 @@ export class VfxSpriteEngine {
    */
   public update(dtSeconds: number): void {
     if (this.instances.length === 0) return;
-    const dt = clamp(dtSeconds, 0, 0.1);
+    const dt = clamp(dtSeconds, 0, 0.05);
 
     for (let i = this.instances.length - 1; i >= 0; i--) {
       const inst = this.instances[i];
@@ -743,8 +655,8 @@ export class VfxSpriteEngine {
       const inst = this.instances[i];
       if (layer && inst.layer !== layer) continue;
 
-      const sheet = this.getRenderableSheet(inst.def.key, inst.color);
-      if (!sheet) continue;
+      const resolved = this.getRenderableSheet(inst.def.key, inst.color);
+      if (!resolved) continue;
 
       const rawFrame = Math.floor(inst.elapsed * inst.fps);
       const frameIndex = inst.loop
@@ -763,7 +675,7 @@ export class VfxSpriteEngine {
       }
       if (alpha <= 0.004) continue;
 
-      this.blitFrame(ctx, sheet, inst.def, frameIndex, {
+      this.blitFrame(ctx, resolved.sheet, inst.def, frameIndex, {
         x: inst.x,
         y: inst.y,
         scaleX: inst.scaleX,
@@ -772,7 +684,7 @@ export class VfxSpriteEngine {
         flipX: inst.flipX,
         flipY: inst.flipY,
         alpha,
-        blendMode: inst.color.blendMode,
+        blendMode: resolved.usedFallback ? 'lighter' : inst.color.blendMode,
         usePivot: inst.usePivot,
       });
     }
@@ -792,13 +704,13 @@ export class VfxSpriteEngine {
     if (!def) return;
     this.ensureLoading(key);
     const color = resolveColorSpec(options.palette, options.blendMode);
-    const sheet = this.getRenderableSheet(key, color);
-    if (!sheet) return;
+    const resolved = this.getRenderableSheet(key, color);
+    if (!resolved) return;
 
     const safeFrame = Math.abs(Math.floor(frameIndex)) % def.frameCount;
     const baseScale = options.scale ?? 1;
 
-    this.blitFrame(ctx, sheet, def, safeFrame, {
+    this.blitFrame(ctx, resolved.sheet, def, safeFrame, {
       x: options.x,
       y: options.y,
       scaleX: baseScale * (options.scaleX ?? 1),
@@ -807,7 +719,7 @@ export class VfxSpriteEngine {
       flipX: Boolean(options.flipX),
       flipY: Boolean(options.flipY),
       alpha: clamp(options.alpha ?? 1, 0, 1),
-      blendMode: color.blendMode,
+      blendMode: resolved.usedFallback ? 'lighter' : color.blendMode,
       usePivot: options.usePivot ?? true,
     });
   }
@@ -847,30 +759,35 @@ export class VfxSpriteEngine {
   private getRenderableSheet(
     key: VfxKey,
     color: NormalizedColorSpec
-  ): CanvasImageSource | null {
+  ): { sheet: CanvasImageSource; usedFallback: boolean } | null {
     if (!this.isReady(key)) return null;
     const img = this.images.get(key)!;
-    if (color.isIdentity) return img;
+    if (color.isIdentity) return { sheet: img, usedFallback: false };
 
     const fullCacheKey = `${key}|${color.cacheKey}`;
+    if (this.skippedRecolorKeys.has(fullCacheKey)) {
+      return { sheet: img, usedFallback: true };
+    }
+
     const existing = this.recolorCache.get(fullCacheKey);
     if (existing) {
       // Refresh LRU position (Map preserves insertion order)
       this.recolorCache.delete(fullCacheKey);
       this.recolorCache.set(fullCacheKey, existing);
-      return existing.surface;
+      return { sheet: existing.surface, usedFallback: false };
     }
 
     const entry = buildRecoloredSheet(img, color);
     if (!entry) {
-      // Safe fallback to original un-tinted image rather than crashing or dropping frame
-      return img;
+      // Cache skip decision so oversized/unsupported sheets draw immediately via `'lighter'` blend
+      this.skippedRecolorKeys.add(fullCacheKey);
+      return { sheet: img, usedFallback: true };
     }
 
     this.evictCacheIfNeeded(entry.byteSize);
     this.recolorCache.set(fullCacheKey, entry);
     this.cacheBytes += entry.byteSize;
-    return entry.surface;
+    return { sheet: entry.surface, usedFallback: false };
   }
 
   private evictCacheIfNeeded(incomingBytes: number): void {

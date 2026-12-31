@@ -16,6 +16,7 @@ import {
   updateAndDrawGokuVfx,
   type DuelHeroId,
   type GokuForm,
+  type GokuSkillId,
 } from './gokuCanvasRenderer';
 import {
   createCultivatorLowBossVfxState,
@@ -603,7 +604,9 @@ const BOSS_VFX_PALETTES: Record<XianxiaBossId, VfxPaletteId> = {
 function spawnGokuPixelVfx(
   engine: VfxSpriteEngine,
   params: {
+    skillId: GokuSkillId;
     combo: number;
+    totalQuestions: number;
     isFastKill: boolean;
     playerX: number;
     botX: number;
@@ -613,28 +616,219 @@ function spawnGokuPixelVfx(
     canvasWidth: number;
     followPlayer: () => { x: number; y: number };
   },
-): { flashAlpha: number; flashColor: string; extraShake: number } {
-  const { combo, isFastKill, playerX, botX, midY, floorY, charScale, canvasWidth, followPlayer } = params;
-  const form = getGokuForm(combo);
-  const scale = charScale * 1.15;
+): { flashAlpha: number; flashColor: string; extraShake: number; usedSprite: boolean } {
+  const {
+    skillId,
+    combo,
+    totalQuestions,
+    isFastKill,
+    playerX,
+    botX,
+    midY,
+    floorY,
+    charScale,
+    canvasWidth,
+    followPlayer,
+  } = params;
+  const form = getGokuForm(combo, totalQuestions);
+  const scale = charScale * 1.12;
   const isMui = form === 'mui';
-  const mainPalette: VfxPaletteId = isMui
-    ? 'goku_ui'
-    : combo >= 6
-      ? 'goku_kame'
-      : 'goku_ssj';
+  const formPalette: VfxPaletteId =
+    isMui
+      ? 'goku_ui'
+      : form === 'ssbkk'
+        ? 'goku_kame'
+        : form === 'ssj4' || form === 'ssg'
+          ? 'boss_fire'
+          : 'goku_ssj';
 
-  // Dash + dust takeoff
+  // ---- 1. KAMEHAMEHA ONLY (strictly for Kamehameha moves; never loop, compact 0.55s) ----
+  const isKamehameha =
+    skillId === 'f2_angry_kame' ||
+    skillId === 'f5_kame_x10' ||
+    skillId === 'mui_supreme_kame';
+
+  if (isKamehameha) {
+    const beamPalette: VfxPaletteId =
+      skillId === 'f5_kame_x10'
+        ? 'boss_fire'
+        : skillId === 'mui_supreme_kame'
+          ? 'goku_ui'
+          : 'goku_kame';
+    const beamDist = Math.max(120, botX - playerX);
+    const beamScaleX = Math.max(0.75, Math.min(2.35, beamDist / 215));
+    const beamReady = engine.isReady('beam_arcane');
+    engine.spawn({
+      key: 'beam_arcane',
+      x: playerX + 18 * charScale,
+      y: midY + 12 * charScale,
+      scaleX: beamScaleX,
+      scaleY: skillId === 'mui_supreme_kame' ? scale * 1.3 : scale * 1.08,
+      palette: beamPalette,
+      layer: 'front',
+      loop: false,
+      duration: 0.55,
+      fadeOutSeconds: 0.16,
+    });
+    engine.spawn({
+      key: skillId === 'mui_supreme_kame' ? 'exp_big' : 'exp_plasma',
+      x: botX,
+      y: skillId === 'mui_supreme_kame' ? floorY - 2 * charScale : midY,
+      scale: skillId === 'mui_supreme_kame' ? charScale * 0.8 : charScale * 1.1,
+      palette: beamPalette,
+      layer: 'front',
+    });
+    engine.spawn({
+      key: 'impact_anime_frame',
+      x: canvasWidth * 0.5,
+      y: midY,
+      scale: Math.max(1.2, canvasWidth / 290),
+      palette: beamPalette,
+      layer: 'front',
+      alpha: 0.52,
+    });
+    return {
+      flashAlpha: skillId === 'mui_supreme_kame' ? 0.52 : 0.38,
+      flashColor:
+        skillId === 'f5_kame_x10'
+          ? '#fecaca'
+          : skillId === 'mui_supreme_kame'
+            ? '#e0f2fe'
+            : '#bae6fd',
+      extraShake: skillId === 'mui_supreme_kame' ? 4.2 : 2.8,
+      usedSprite: beamReady,
+    };
+  }
+
+  // ---- 2. ENERGY BALL / KI BLAST / SPIRIT BOMB / METEOR / HAKAI (NO beam) ----
+  const isEnergyOrb =
+    skillId === 'f3_spirit_bomb' ||
+    skillId === 'f3_thunder_barrage' ||
+    skillId === 'f6_solar_meteor' ||
+    skillId === 'f7_hakai_sphere';
+
+  if (isEnergyOrb) {
+    const orbPalette: VfxPaletteId =
+      skillId === 'f6_solar_meteor'
+        ? 'boss_fire'
+        : skillId === 'f7_hakai_sphere'
+          ? 'phuong_nguyen_void'
+          : skillId === 'f3_thunder_barrage'
+            ? 'goku_ssj'
+            : 'goku_kame';
+    const projKey: VfxKey =
+      skillId === 'f3_thunder_barrage' ? 'proj_energy_disc' : 'proj_plasma';
+    const primaryReady = engine.isReady(projKey) || engine.isReady('exp_plasma');
+
+    engine.spawn({
+      key: projKey,
+      x: (playerX + botX) * 0.54,
+      y: skillId === 'f3_spirit_bomb' ? midY - 12 * charScale : midY,
+      scale: skillId === 'f3_spirit_bomb' ? scale * 1.25 : scale * 1.02,
+      palette: orbPalette,
+      layer: 'front',
+      loop: false,
+      duration: 0.38,
+    });
+    engine.spawn({
+      key: skillId === 'f3_spirit_bomb' || skillId === 'f6_solar_meteor' ? 'exp_big' : 'exp_plasma',
+      x: botX,
+      y: skillId === 'f3_spirit_bomb' ? floorY - 4 * charScale : midY,
+      scale: skillId === 'f3_spirit_bomb' ? charScale * 0.8 : charScale * 0.96,
+      palette: orbPalette,
+      layer: 'front',
+    });
+    return {
+      flashAlpha: isFastKill ? 0.32 : 0.2,
+      flashColor: skillId === 'f6_solar_meteor' ? '#fed7aa' : '#bae6fd',
+      extraShake: isFastKill ? 2.4 : 1.2,
+      usedSprite: primaryReady,
+    };
+  }
+
+  // ---- 3. INSTANT TRANSMISSION / SHOCKWAVE / BIND / SOLAR FLARE / ROAR (NO beam) ----
+  const isTeleportOrWave =
+    skillId === 'f1_solar_flare' ||
+    skillId === 'f3_instant_kick' ||
+    skillId === 'f4_dragon_roar' ||
+    skillId === 'f6_god_bind' ||
+    skillId === 'f8_instinct_counter';
+
+  if (isTeleportOrWave) {
+    const wavePalette: VfxPaletteId =
+      skillId === 'f6_god_bind' ? 'boss_fire' : formPalette;
+    const primaryReady =
+      engine.isReady('dash_blink_in') || engine.isReady('lightning_thunderclap');
+
+    engine.spawn({
+      key: 'dash_blink_out',
+      x: playerX,
+      y: floorY - 2 * charScale,
+      scale: charScale * 0.96,
+      palette: wavePalette,
+      layer: 'behind',
+    });
+    engine.spawn({
+      key: 'dash_blink_in',
+      x: botX - 42 * charScale,
+      y: floorY - 2 * charScale,
+      scale: charScale * 0.94,
+      palette: wavePalette,
+      layer: 'front',
+    });
+    engine.spawn({
+      key:
+        skillId === 'f4_dragon_roar' || skillId === 'f1_solar_flare'
+          ? 'aura_mana_burst'
+          : 'lightning_thunderclap',
+      x: botX,
+      y: floorY - 4 * charScale,
+      scale: charScale * 0.9,
+      palette: wavePalette,
+      layer: 'front',
+      alpha: 0.92,
+    });
+    return {
+      flashAlpha: skillId === 'f1_solar_flare' ? 0.34 : 0.2,
+      flashColor: skillId === 'f1_solar_flare' ? '#fef9c3' : '#e0f2fe',
+      extraShake: 1.5,
+      usedSprite: primaryReady,
+    };
+  }
+
+  // ---- 4. MELEE / RUSH / PUNCH / SLASH / DRAGON FIST (NO beam — dash + gold/white impact) ----
+  const isHeavyMelee =
+    skillId === 'f4_dragon_fist' ||
+    skillId === 'f5_dragon_impact' ||
+    skillId === 'f7_blue_red_strike' ||
+    skillId === 'f8_shockwave_barrage' ||
+    skillId === 'f1_kaioken_x4';
+  const meleePalette: VfxPaletteId =
+    skillId === 'f1_kaioken_x4' || skillId === 'f5_red_claw' || skillId === 'f5_dragon_impact'
+      ? 'boss_fire'
+      : skillId === 'f7_ice_blue_x_slash'
+        ? 'boss_ice'
+        : isMui
+          ? 'goku_ui'
+          : 'goku_ssj';
+  const impactKey: VfxKey =
+    skillId === 'f2_destructo_disc' || skillId === 'f7_ice_blue_x_slash'
+      ? 'slash_thrust'
+      : isHeavyMelee || isFastKill
+        ? 'impact_crit'
+        : 'impact_hit_spark';
+  const primaryReady = engine.isReady(impactKey);
+
   engine.spawn({
     key: 'dash_haste',
     x: playerX,
     y: floorY - 4 * charScale,
-    scale: scale * 1.05,
-    palette: mainPalette,
+    scale: scale * 1.0,
+    palette: meleePalette,
     layer: 'behind',
     loop: false,
-    duration: 0.36,
-    fadeOutSeconds: 0.14,
+    duration: 0.32,
+    fadeOutSeconds: 0.12,
     followTarget: followPlayer,
     offsetY: 30 * charScale,
   });
@@ -642,142 +836,36 @@ function spawnGokuPixelVfx(
     key: 'dust_heavy_landing',
     x: playerX - 6 * charScale,
     y: floorY,
-    scale: charScale * 0.9,
+    scale: charScale * 0.85,
     palette: 'boss_earth',
     layer: 'behind',
-    alpha: 0.72,
-  });
-
-  if (combo >= 6) {
-    // High Combo: Horizontal Kamehameha energy beam + colossal explosion!
-    const beamPalette: VfxPaletteId = isMui ? 'goku_ui' : 'goku_kame';
-    const beamDist = Math.max(120, botX - playerX);
-    const beamScaleX = Math.max(0.75, Math.min(2.4, beamDist / 215));
-    engine.spawn({
-      key: 'beam_arcane',
-      x: playerX + 18 * charScale,
-      y: midY + 12 * charScale,
-      scaleX: beamScaleX,
-      scaleY: isMui ? scale * 1.35 : scale * 1.12,
-      palette: beamPalette,
-      layer: 'front',
-      loop: false,
-      duration: 0.56,
-      fadeOutSeconds: 0.16,
-    });
-    engine.spawn({
-      key: combo >= 9 ? 'exp_big' : 'exp_plasma',
-      x: botX,
-      y: combo >= 9 ? floorY - 2 * charScale : midY,
-      scale: combo >= 9 ? charScale * 0.82 : charScale * 1.15,
-      palette: beamPalette,
-      layer: 'front',
-    });
-    engine.spawn({
-      key: 'lightning_thunderclap',
-      x: botX,
-      y: floorY - 4 * charScale,
-      scale: charScale * 0.92,
-      palette: beamPalette,
-      layer: 'front',
-      alpha: 0.9,
-    });
-    engine.spawn({
-      key: 'impact_anime_frame',
-      x: canvasWidth * 0.5,
-      y: midY,
-      scale: Math.max(1.2, canvasWidth / 280),
-      palette: beamPalette,
-      layer: 'front',
-      alpha: 0.58,
-    });
-    return {
-      flashAlpha: isMui ? 0.55 : 0.42,
-      flashColor: isMui ? '#e0f2fe' : '#bae6fd',
-      extraShake: isMui ? 4.5 : 3.2,
-    };
-  }
-
-  if (combo >= 3) {
-    // Mid Combo: Instant Transmission Blink + Ki Disc / Plasma Blast
-    engine.spawn({
-      key: 'dash_blink_out',
-      x: playerX,
-      y: floorY - 2 * charScale,
-      scale: charScale * 1.0,
-      palette: 'goku_ssj',
-      layer: 'behind',
-    });
-    engine.spawn({
-      key: 'dash_blink_in',
-      x: botX - 42 * charScale,
-      y: floorY - 2 * charScale,
-      scale: charScale * 0.95,
-      palette: 'goku_ssj',
-      layer: 'front',
-    });
-    engine.spawn({
-      key: isFastKill ? 'proj_plasma' : 'proj_energy_disc',
-      x: (playerX + botX) * 0.52,
-      y: midY,
-      scale: scale * 1.05,
-      palette: isFastKill ? 'goku_kame' : 'goku_ssj',
-      layer: 'front',
-      loop: false,
-      duration: 0.34,
-    });
-    engine.spawn({
-      key: 'exp_plasma',
-      x: botX,
-      y: midY,
-      scale: charScale * 0.85,
-      palette: isFastKill ? 'goku_kame' : 'goku_ssj',
-      layer: 'front',
-    });
-    engine.spawn({
-      key: 'impact_crit',
-      x: botX,
-      y: midY,
-      scale: charScale * 1.05,
-      palette: 'goku_ssj',
-      layer: 'front',
-    });
-    return {
-      flashAlpha: isFastKill ? 0.34 : 0.18,
-      flashColor: '#fef08a',
-      extraShake: isFastKill ? 2.2 : 1.0,
-    };
-  }
-
-  // Normal Hit: Dash shockwave & crisp spark
-  engine.spawn({
-    key: isFastKill ? 'slash_thrust' : 'impact_blunt',
-    x: isFastKill ? playerX + 36 * charScale : botX,
-    y: midY,
-    scale: isFastKill ? charScale * 1.15 : charScale * 1.1,
-    palette: 'goku_ssj',
-    layer: 'front',
+    alpha: 0.68,
   });
   engine.spawn({
-    key: isFastKill ? 'impact_crit' : 'impact_hit_spark',
-    x: botX,
+    key: impactKey,
+    x: impactKey === 'slash_thrust' ? playerX + 36 * charScale : botX,
     y: midY,
-    scale: isFastKill ? charScale * 1.08 : charScale * 1.2,
-    palette: 'goku_ssj',
+    scale: isHeavyMelee ? charScale * 1.22 : charScale * 1.08,
+    palette: meleePalette,
     layer: 'front',
   });
-  if (isFastKill) {
+  if (isHeavyMelee || isFastKill) {
     engine.spawn({
       key: 'exp_small',
       x: botX,
       y: floorY - 4 * charScale,
-      scale: charScale * 0.68,
-      palette: 'goku_ssj',
+      scale: charScale * 0.72,
+      palette: meleePalette,
       layer: 'front',
     });
-    return { flashAlpha: 0.28, flashColor: '#fef9c3', extraShake: 1.8 };
+    return {
+      flashAlpha: 0.26,
+      flashColor: meleePalette === 'boss_fire' ? '#fed7aa' : '#fef9c3',
+      extraShake: isHeavyMelee ? 2.4 : 1.6,
+      usedSprite: primaryReady,
+    };
   }
-  return { flashAlpha: 0, flashColor: '#fef9c3', extraShake: 0 };
+  return { flashAlpha: 0, flashColor: '#fef9c3', extraShake: 0, usedSprite: primaryReady };
 }
 
 function spawnFangYuanPixelVfx(
@@ -1425,7 +1513,7 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
     shieldCrackLife: 0,
     comboBadgeScale: 1,
     lastCombo: props.combo,
-    lastGokuForm: getGokuForm(props.combo) as GokuForm,
+    lastGokuForm: getGokuForm(props.combo, props.totalQuestions) as GokuForm,
     lastActionId: -1,
     lastStatus: props.status,
 
@@ -1476,12 +1564,12 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
     return () => mo.disconnect();
   }, []);
 
-  // Initialize VfxSpriteEngine (capped at 35 live instances for 60fps mobile) & clean up on unmount
+  // Initialize VfxSpriteEngine (capped at 14 live instances for 60fps mobile) & clean up on unmount
   useEffect(() => {
     const engine = new VfxSpriteEngine({
-      maxActiveInstances: 35,
-      maxCacheEntries: 36,
-      maxCacheBytes: 36 * 1024 * 1024,
+      maxActiveInstances: 14,
+      maxCacheEntries: 24,
+      maxCacheBytes: 24 * 1024 * 1024,
     });
     vfxEngineRef.current = engine;
     // Priority preload first for snappy first-hit visuals, then remaining sheets asynchronously
@@ -1583,7 +1671,7 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
       s.shieldCrackLife = 0;
       s.comboBadgeScale = 1;
       s.lastCombo = props.combo;
-      s.lastGokuForm = getGokuForm(props.combo);
+      s.lastGokuForm = getGokuForm(props.combo, props.totalQuestions);
       s.lastActionId = -1;
       s.lastStatus = 'playing';
       resetGokuVfxState(s.gokuVfx);
@@ -1660,15 +1748,16 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
 
     const engine = vfxEngineRef.current;
     const isGoku = props.heroId === 'goku';
-    const nextForm = getGokuForm(props.combo);
+    const nextForm = getGokuForm(props.combo, props.totalQuestions);
+    const nextFormRank = getGokuFormRank(nextForm);
 
     if (engine) {
       let desiredTier = 'none';
       if (props.status === 'playing') {
         if (isGoku) {
           if (nextForm === 'mui') desiredTier = 'goku_mui';
-          else if (props.combo >= 6) desiredTier = 'goku_high';
-          else if (props.combo >= 3) desiredTier = 'goku_mid';
+          else if (nextFormRank >= 3) desiredTier = 'goku_high';
+          else if (nextFormRank >= 1) desiredTier = 'goku_mid';
         } else {
           if (props.combo >= 8) desiredTier = 'fy_8';
           else if (props.combo >= 5) desiredTier = 'fy_5';
@@ -1705,17 +1794,6 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
             alpha: 0.78,
             followTarget: followPlayerFeet,
           });
-          playerRuneIdRef.current = engine.spawn({
-            key: 'aura_rune_circle',
-            x: s.livePlayerX,
-            y: s.liveFloorY,
-            scale: auraScale * 0.96,
-            palette: 'goku_ui',
-            layer: 'behind',
-            loop: true,
-            alpha: 0.65,
-            followTarget: followPlayerFeet,
-          });
         } else if (desiredTier === 'goku_high') {
           playerAuraIdRef.current = engine.spawn({
             key: 'aura_charge',
@@ -1750,17 +1828,6 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
             layer: 'behind',
             loop: true,
             alpha: 0.76,
-            followTarget: followPlayerFeet,
-          });
-          playerRuneIdRef.current = engine.spawn({
-            key: 'aura_rune_circle',
-            x: s.livePlayerX,
-            y: s.liveFloorY,
-            scale: auraScale * 1.0,
-            palette: 'phuong_nguyen_void',
-            layer: 'behind',
-            loop: true,
-            alpha: 0.72,
             followTarget: followPlayerFeet,
           });
         } else if (desiredTier === 'fy_5') {
@@ -1827,7 +1894,7 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
     } else {
       s.lastGokuForm = 'base';
     }
-  }, [props.combo, props.heroId, props.status]);
+  }, [props.combo, props.heroId, props.status, props.totalQuestions]);
 
   // K.O. climax slow-mo, staggered PixelFX Boss explosions & celebratory qi bursts
   useEffect(() => {
@@ -2043,7 +2110,7 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
       const isComboSkill = action.type === 'combo_skill';
 
       if (props.heroId === 'goku') {
-        const gokuForm = getGokuForm(comboCount);
+        const gokuForm = getGokuForm(comboCount, props.totalQuestions);
         const res = triggerGokuAttack(s.gokuVfx, {
           form: gokuForm,
           isFastKill,
@@ -2078,7 +2145,9 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
 
         const gokuPfx = vfxEngineRef.current
           ? spawnGokuPixelVfx(vfxEngineRef.current, {
+              skillId: res.skillId,
               combo: comboCount,
+              totalQuestions: props.totalQuestions,
               isFastKill: isFastKill || isComboSkill,
               playerX: playerBaseX,
               botX: bossHitX,
@@ -2100,13 +2169,16 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
           s.shakeMag = Math.max(s.shakeMag, res.shakeMag + gokuPfx.extraShake);
         }
 
-        spawnQiSparks(
-          bossHitX,
-          bossHitY,
-          res.sparkColors,
-          res.sparkCount,
-          res.sparkSpeed,
-        );
+        // Skip heavy legacy sparks when PixelFX sprite is already loaded (no double rendering)
+        if (!gokuPfx?.usedSprite) {
+          spawnQiSparks(
+            bossHitX,
+            bossHitY,
+            res.sparkColors,
+            res.sparkCount,
+            res.sparkSpeed,
+          );
+        }
 
         s.callouts.push({
           x: bossHitX - 6,
@@ -2655,9 +2727,81 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
     let height = 200;
     let dpr = Math.min(window.devicePixelRatio || 1, 2);
 
+    // Pre-rendered radial glow stamp cache (created once — zero runtime shadowBlur cost)
+    const glowStamps = new Map<string, HTMLCanvasElement>();
+    const getGlowStamp = (color: string): HTMLCanvasElement => {
+      const cached = glowStamps.get(color);
+      if (cached) return cached;
+      const size = 64;
+      const off = document.createElement('canvas');
+      off.width = size;
+      off.height = size;
+      const octx = off.getContext('2d');
+      if (octx) {
+        const g = octx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+        g.addColorStop(0, color);
+        g.addColorStop(0.32, color);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        octx.fillStyle = g;
+        octx.fillRect(0, 0, size, size);
+      }
+      glowStamps.set(color, off);
+      return off;
+    };
+
+    const stampGlow = (x: number, y: number, radius: number, color: string, alpha = 0.55) => {
+      if (radius <= 0.5 || alpha <= 0.01) return;
+      const stamp = getGlowStamp(color);
+      const prevAlpha = ctx.globalAlpha;
+      const prevComp = ctx.globalCompositeOperation;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = prevAlpha * alpha;
+      ctx.drawImage(stamp, x - radius, y - radius, radius * 2, radius * 2);
+      ctx.globalCompositeOperation = prevComp;
+      ctx.globalAlpha = prevAlpha;
+    };
+
+    const strokeGlowPath = (glowColor: string, glowWidth: number, glowAlpha = 0.42) => {
+      const prevAlpha = ctx.globalAlpha;
+      const prevComp = ctx.globalCompositeOperation;
+      const prevStroke = ctx.strokeStyle;
+      const prevWidth = ctx.lineWidth;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = prevAlpha * glowAlpha;
+      ctx.strokeStyle = glowColor;
+      ctx.lineWidth = glowWidth;
+      ctx.stroke();
+      ctx.globalCompositeOperation = prevComp;
+      ctx.globalAlpha = prevAlpha;
+      ctx.strokeStyle = prevStroke;
+      ctx.lineWidth = prevWidth;
+    };
+
+    const strokeTextWithHalo = (
+      text: string,
+      x: number,
+      y: number,
+      glowColor: string,
+      coreOutlineWidth: number,
+      haloAlpha = 0.45,
+    ) => {
+      const prevAlpha = ctx.globalAlpha;
+      const prevComp = ctx.globalCompositeOperation;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = prevAlpha * haloAlpha;
+      ctx.lineWidth = coreOutlineWidth + 5;
+      ctx.strokeStyle = glowColor;
+      ctx.strokeText(text, x, y);
+      ctx.globalCompositeOperation = prevComp;
+      ctx.globalAlpha = prevAlpha;
+      ctx.lineWidth = coreOutlineWidth;
+      ctx.strokeStyle = 'rgba(2, 6, 23, 0.94)';
+      ctx.strokeText(text, x, y);
+    };
+
     const seedEnvironment = (w: number, h: number) => {
       const s = animRef.current;
-      s.qiMotes = Array.from({ length: 28 }, (_, i) => ({
+      s.qiMotes = Array.from({ length: 14 }, (_, i) => ({
         x: Math.random() * w,
         y: Math.random() * h,
         vx: (Math.random() - 0.5) * 9,
@@ -2667,8 +2811,8 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
         phase: i * 0.7,
         tint: Math.random(),
       }));
-      s.clouds = Array.from({ length: 7 }, (_, i) => ({
-        x: (i / 7) * (w + 180) - 90,
+      s.clouds = Array.from({ length: 5 }, (_, i) => ({
+        x: (i / 5) * (w + 180) - 90,
         yFrac: i % 2 === 0 ? 0.34 + (i % 3) * 0.08 : 0.62 + (i % 2) * 0.08,
         w: 95 + (i % 3) * 48,
         h: 16 + (i % 2) * 10,
@@ -2704,6 +2848,10 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
       canvas.style.width = `${width}px`;
       canvas.style.height = `${height}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      // Smooth anti-aliasing for vector chibi characters, bosses & text;
+      // PixelFX sprites keep nearest-neighbor strictly scoped inside vfxSpriteEngine.
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
 
       if (animRef.current.qiMotes.length === 0) {
         seedEnvironment(width, height);
@@ -2847,8 +2995,6 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
         ctx.strokeStyle = isKaijuStorm
           ? `rgba(224, 242, 254, ${distantFlash * 0.88})`
           : `rgba(245, 208, 254, ${distantFlash * 0.75})`;
-        ctx.shadowColor = isKaijuStorm ? '#38bdf8' : '#c084fc';
-        ctx.shadowBlur = isKaijuStorm ? 14 : 6;
         ctx.lineWidth = isKaijuStorm ? 2.1 : 1.4;
         ctx.beginPath();
         const fx = isKaijuStorm ? width * 0.34 : width * 0.24;
@@ -2860,6 +3006,7 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
           ctx.moveTo(fx + 8, height * 0.27);
           ctx.lineTo(fx + 26, height * 0.39);
         }
+        strokeGlowPath(isKaijuStorm ? '#38bdf8' : '#c084fc', isKaijuStorm ? 9 : 6, 0.48);
         ctx.stroke();
         ctx.restore();
       }
@@ -3146,7 +3293,7 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
       ctx.globalAlpha = sealAlpha;
       ctx.lineWidth = 1.6;
       ctx.shadowColor = sealStroke;
-      ctx.shadowBlur = 10;
+      ctx.shadowBlur = 0;
 
       ctx.save();
       ctx.rotate(reducedMotion ? 0 : time * 0.75);
@@ -3266,7 +3413,7 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
           ctx.translate(ox, hy);
           ctx.rotate(-0.42 + Math.sin(time * 3.2 + phaseOff) * 0.09);
           ctx.shadowColor = gold ? '#fde047' : '#2dd4bf';
-          ctx.shadowBlur = 10;
+          ctx.shadowBlur = 0;
           // Blade
           ctx.fillStyle = '#ffffff';
           ctx.beginPath();
@@ -3448,7 +3595,7 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
       if (!isGhost) {
         ctx.save();
         ctx.shadowColor = '#38bdf8';
-        ctx.shadowBlur = 5;
+        ctx.shadowBlur = 0;
         ctx.fillStyle = '#0284c7';
         ctx.beginPath();
         ctx.ellipse(3.2, 2.2, 1.9, 2.5, 0, 0, Math.PI * 2);
@@ -3514,11 +3661,25 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
       ctx.fill();
       ctx.stroke();
 
-      // Glowing Sword Blade
+      // Glowing Sword Blade (2-pass additive halo + crisp white core)
       const bladeLen = 40;
+      const bladeGlowColor = combo >= 5 ? '#fde047' : '#2dd4bf';
       ctx.save();
-      ctx.shadowColor = combo >= 5 ? '#fde047' : '#2dd4bf';
-      ctx.shadowBlur = isGhost ? 4 : 13;
+      stampGlow(0, -bladeLen * 0.55, 16, bladeGlowColor, 0.32);
+      ctx.fillStyle = bladeGlowColor;
+      ctx.beginPath();
+      ctx.moveTo(-4.6, -1);
+      ctx.lineTo(-3.1, -bladeLen);
+      ctx.lineTo(0, -bladeLen - 10);
+      ctx.lineTo(3.1, -bladeLen);
+      ctx.lineTo(4.6, -1);
+      ctx.closePath();
+      ctx.globalAlpha = 0.38;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fill();
+
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
       ctx.fillStyle = '#2dd4bf';
       ctx.beginPath();
       ctx.moveTo(-3.2, -1);
@@ -3529,7 +3690,6 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
       ctx.closePath();
       ctx.fill();
 
-      ctx.shadowBlur = 0;
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
       ctx.moveTo(-1.5, -1);
@@ -3574,14 +3734,13 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
       ctx.arc(0, 0, radius, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Filling progress Qi arc
+      // Filling progress Qi arc (2-pass additive glow)
       ctx.strokeStyle = ringCol;
       ctx.lineWidth = urgent ? 3.2 : 2.2;
       ctx.lineCap = 'round';
-      ctx.shadowColor = ringCol;
-      ctx.shadowBlur = urgent ? 14 : 7;
       ctx.beginPath();
       ctx.arc(0, 0, radius, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p);
+      strokeGlowPath(ringCol, urgent ? 9 : 6.5, urgent ? 0.52 : 0.36);
       ctx.stroke();
 
       // Converging qi sparks pulled into weapon as progress -> 1
@@ -3662,10 +3821,9 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
       ctx.rotate(reducedMotion ? 0 : time * (1.8 + p * 4.2));
       ctx.strokeStyle = p > 0.7 ? '#fef08a' : '#d8b4fe';
       ctx.lineWidth = 1.8;
-      ctx.shadowColor = '#c084fc';
-      ctx.shadowBlur = 12;
       ctx.beginPath();
       ctx.arc(0, 4, 15, 0, Math.PI * 1.6);
+      strokeGlowPath('#c084fc', 7.5, 0.44);
       ctx.stroke();
       ctx.beginPath();
       ctx.arc(0, 4, 9, Math.PI * 0.5, Math.PI * 2.1);
@@ -3675,8 +3833,7 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
       // Crackling purple-gold electric arcs intensifying with bossAttackProgress
       const arcCount = 2 + Math.floor(p * 6);
       ctx.save();
-      ctx.shadowColor = '#e879f9';
-      ctx.shadowBlur = 10;
+      stampGlow(0, 4, 24 + p * 14, '#e879f9', 0.25 + p * 0.22);
       for (let i = 0; i < arcCount; i++) {
         const seed = Math.floor(time * 16) + i * 17;
         const a1 = ((seed * 37) % 360) * (Math.PI / 180);
@@ -3774,7 +3931,7 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
         ctx.strokeStyle = '#fbbf24';
         ctx.lineWidth = 2;
         ctx.shadowColor = '#f59e0b';
-        ctx.shadowBlur = 12;
+        ctx.shadowBlur = 0;
         ctx.beginPath();
         ctx.arc(0, 0, 26, 0, Math.PI * 2);
         ctx.stroke();
@@ -3801,7 +3958,7 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
           ctx.translate(sx, sy);
           ctx.rotate(-0.55 + Math.cos(ang) * 0.18);
           ctx.shadowColor = '#c084fc';
-          ctx.shadowBlur = 10;
+          ctx.shadowBlur = 0;
           ctx.fillStyle = i === 1 ? '#fef08a' : '#e9d5ff';
           ctx.beginPath();
           ctx.moveTo(0, -18);
@@ -3901,7 +4058,7 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
         ctx.translate(-9, -27);
         ctx.rotate(0.65 - swing * 1.5);
         ctx.shadowColor = '#38bdf8';
-        ctx.shadowBlur = 9 + chargeGlow * 8;
+        ctx.shadowBlur = 0;
         ctx.fillStyle = '#7dd3fc';
         ctx.beginPath();
         ctx.moveTo(-2, 0);
@@ -4046,8 +4203,7 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
             : bossId === 'elder'
               ? '#9333ea'
               : '#0369a1';
-      ctx.shadowColor = eyeColor;
-      ctx.shadowBlur = bossId === 'demon_lord' ? 9 : 4;
+      stampGlow(6.2, 2.1, 7.5, eyeColor, 0.55);
       ctx.fillStyle = eyeColor;
       if (bossId === 'demon_lord') {
         // Fierce glowing blood-red eyes
@@ -4106,8 +4262,8 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
               ? 36
               : 38;
       ctx.save();
-      ctx.shadowColor = attackProgress > 0.72 ? '#f43f5e' : palette.qiGlow;
-      ctx.shadowBlur = 8 + chargeGlow * 16;
+      const weaponGlowColor = attackProgress > 0.72 ? '#f43f5e' : palette.qiGlow;
+      stampGlow(0, -bladeLen * 0.55, 16 + attackProgress * 10, weaponGlowColor, 0.36 + attackProgress * 0.25);
 
       ctx.beginPath();
       if (bossId === 'demon_lord') {
@@ -4249,8 +4405,7 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
       ctx.save();
       ctx.translate(-1, 44 - raiseAmt * 0.25);
       if (fistGlow > 0.15) {
-        ctx.shadowColor = '#f97316';
-        ctx.shadowBlur = 16 * fistGlow;
+        stampGlow(0, 2, 16 + fistGlow * 12, '#f97316', 0.35 + fistGlow * 0.35);
       }
       ctx.fillStyle = fistGlow > 0.35 ? '#ea580c' : skinTone;
       ctx.beginPath();
@@ -4347,8 +4502,7 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
 
       // Glowing amber-orange feral eyes
       ctx.save();
-      ctx.shadowColor = '#fb923c';
-      ctx.shadowBlur = 9 + charge * 8;
+      stampGlow(-6, -2.2, 8.5, '#fb923c', 0.52);
       ctx.fillStyle = '#fef08a';
       ctx.beginPath();
       ctx.moveTo(-11, -4);
@@ -4517,7 +4671,7 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
         ctx.save();
         if (flare > 0.25) {
           ctx.shadowColor = '#ec4899';
-          ctx.shadowBlur = 10 * flare;
+          ctx.shadowBlur = 0;
         }
         ctx.fillStyle = tailGrad;
         ctx.beginPath();
@@ -4657,8 +4811,7 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
 
       // Glowing slanted fox eyes
       ctx.save();
-      ctx.shadowColor = '#f472b6';
-      ctx.shadowBlur = 8 + charge * 6;
+      stampGlow(-5.3, 0.4, 7.5, '#f472b6', 0.55);
       ctx.fillStyle = '#fde047';
       ctx.beginPath();
       ctx.moveTo(-7.2, -0.8);
@@ -4892,8 +5045,7 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
 
       // Glowing Jade-Gold Dragon Eye
       ctx.save();
-      ctx.shadowColor = '#fde047';
-      ctx.shadowBlur = 10 + charge * 8;
+      stampGlow(-4.5, -4.8, 8.5, '#fde047', 0.55);
       ctx.fillStyle = '#fef08a';
       ctx.beginPath();
       ctx.moveTo(-7, -6.5);
@@ -4998,7 +5150,7 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
       cloudGrad.addColorStop(0.5, '#fbbf24');
       cloudGrad.addColorStop(1, '#d97706');
       ctx.shadowColor = '#f59e0b';
-      ctx.shadowBlur = 10 + charge * 8;
+      ctx.shadowBlur = 0;
       ctx.fillStyle = cloudGrad;
       ctx.beginPath();
       ctx.moveTo(-28, 3);
@@ -5156,8 +5308,7 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
 
       // HỎA NHÃN KIM TINH (Blazing Fiery Golden Eyes!)
       ctx.save();
-      ctx.shadowColor = '#f97316';
-      ctx.shadowBlur = 11 + charge * 10;
+      stampGlow(-4.6, -0.4, 7.5, '#f97316', 0.6);
       ctx.fillStyle = '#fef08a';
       ctx.beginPath();
       ctx.moveTo(-6.2, -1.5);
@@ -5186,11 +5337,10 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
         const ringAlpha = Math.min(0.88, (charge - 0.2) * 1.15);
         ctx.save();
         ctx.strokeStyle = `rgba(254, 240, 138, ${ringAlpha})`;
-        ctx.shadowColor = '#f59e0b';
-        ctx.shadowBlur = 16;
         ctx.lineWidth = 3.2 + charge * 3;
         ctx.beginPath();
         ctx.arc(0, 0, 24, 0, Math.PI * 2);
+        strokeGlowPath('#f59e0b', 11 + charge * 5, ringAlpha * 0.55);
         ctx.stroke();
         ctx.strokeStyle = `rgba(245, 158, 11, ${ringAlpha * 0.5})`;
         ctx.lineWidth = 7;
@@ -5206,8 +5356,8 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
       ctx.fillStyle = '#b91c1c';
       ctx.fillRect(-staffHalf, -2.5, staffHalf * 2, 5);
       // Luminous golden end caps
-      ctx.shadowColor = '#fbbf24';
-      ctx.shadowBlur = 10 + charge * 8;
+      stampGlow(-staffHalf - 2, 0, 9, '#fbbf24', 0.45);
+      stampGlow(staffHalf + 2, 0, 9, '#fbbf24', 0.45);
       ctx.fillStyle = '#fde047';
       ctx.fillRect(-staffHalf - 6, -3.2, 8, 6.4);
       ctx.fillRect(staffHalf - 2, -3.2, 8, 6.4);
@@ -5286,8 +5436,7 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
         ctx.rotate(angle);
 
         if (lit > 0.05) {
-          ctx.shadowColor = '#38bdf8';
-          ctx.shadowBlur = 12 + lit * 16;
+          stampGlow(finSize * 0.45, -finSize * 0.15, finSize * (0.9 + lit * 0.5), '#38bdf8', 0.28 + lit * 0.35);
         }
 
         // Jagged 3-pronged maple-leaf kaiju dorsal plate silhouette
@@ -5503,8 +5652,7 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
 
       // Glowing electric-blue Kaiju eye
       ctx.save();
-      ctx.shadowColor = '#38bdf8';
-      ctx.shadowBlur = 10 + effectiveCharge * 10;
+      stampGlow(-8.5, -4.8, 9 + effectiveCharge * 6, '#38bdf8', 0.52 + effectiveCharge * 0.3);
       ctx.fillStyle = effectiveCharge > 0.4 ? '#e0f2fe' : '#38bdf8';
       ctx.beginPath();
       ctx.moveTo(-11, -6.5);
@@ -5836,12 +5984,11 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
         ctx.scale(1, 0.3);
         ctx.globalAlpha = alpha * 0.95;
         ctx.strokeStyle = '#fde047';
-        ctx.shadowColor = '#c084fc';
-        ctx.shadowBlur = 18;
         ctx.lineWidth = 2.6;
         ctx.rotate(elapsedSim * 1.8);
         ctx.beginPath();
         ctx.arc(0, 0, gf.radius, 0, Math.PI * 2);
+        strokeGlowPath('#c084fc', 10, 0.48);
         ctx.stroke();
         ctx.strokeStyle = '#c084fc';
         ctx.beginPath();
@@ -5877,7 +6024,7 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
       }
 
       const isGokuHero = p.heroId === 'goku';
-      const gokuForm = getGokuForm(p.combo);
+      const gokuForm = getGokuForm(p.combo, p.totalQuestions);
 
       // Subtle dark cosmic galaxy backdrop behind combatants during MUI Supreme Kamehameha
       if (isGokuHero) {
@@ -6157,15 +6304,13 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
         ctx.arc(sl.cx, sl.cy, sl.radius + expand, sl.startAngle, sl.endAngle);
         ctx.stroke();
 
-        // Luminous spirit qi mid layer
-        ctx.shadowColor = sl.qiGlow;
-        ctx.shadowBlur = 16;
+        // Luminous spirit qi mid layer (2-pass additive glow)
         ctx.strokeStyle = sl.qiGlow;
         ctx.lineWidth = sl.thickness * 0.9 * alpha + 1.5;
+        strokeGlowPath(sl.qiGlow, sl.thickness * 1.9 * alpha + 6, 0.38);
         ctx.stroke();
 
         // Pure white glowing spine
-        ctx.shadowBlur = 0;
         ctx.strokeStyle = sl.coreColor;
         ctx.lineWidth = sl.thickness * 0.35 * alpha + 0.8;
         ctx.stroke();
@@ -6186,8 +6331,6 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
         ctx.translate(xs.x, xs.y);
         ctx.globalAlpha = alpha;
         ctx.lineCap = 'round';
-        ctx.shadowColor = xs.color;
-        ctx.shadowBlur = 16;
         ctx.strokeStyle = xs.color;
         ctx.lineWidth = 9 * alpha + 2;
         ctx.beginPath();
@@ -6195,8 +6338,8 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
         ctx.lineTo(r, r * 0.82);
         ctx.moveTo(r, -r * 0.82);
         ctx.lineTo(-r, r * 0.82);
+        strokeGlowPath(xs.color, 18 * alpha + 5, 0.4);
         ctx.stroke();
-        ctx.shadowBlur = 0;
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 3 * alpha + 0.8;
         ctx.stroke();
@@ -6218,8 +6361,6 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
           ctx.save();
           ctx.lineCap = 'round';
           ctx.lineJoin = 'round';
-          ctx.shadowColor = fs.color;
-          ctx.shadowBlur = 14;
           ctx.strokeStyle = fs.color;
           ctx.lineWidth = 5 * (1 - t * 0.35);
           ctx.beginPath();
@@ -6227,8 +6368,8 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
             if (idx === 0) ctx.moveTo(pt.x, pt.y);
             else ctx.lineTo(pt.x, pt.y);
           });
+          strokeGlowPath(fs.color, 11 * (1 - t * 0.35), 0.38);
           ctx.stroke();
-          ctx.shadowBlur = 0;
           ctx.strokeStyle = fs.coreColor;
           ctx.lineWidth = 2;
           ctx.stroke();
@@ -6242,8 +6383,7 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
           ctx.save();
           ctx.translate(pos.x, pos.y);
           ctx.rotate(ang);
-          ctx.shadowColor = fs.color;
-          ctx.shadowBlur = 10;
+          stampGlow(2, 0, 12, fs.color, 0.55);
           ctx.fillStyle = '#ffffff';
           ctx.beginPath();
           ctx.moveTo(14, 0);
@@ -6274,13 +6414,13 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
         ctx.translate(bp.x, bp.y);
         ctx.rotate(bp.angle);
         ctx.globalAlpha = Math.min(1, (bp.life / bp.maxLife) * 1.6);
-        ctx.shadowColor = bp.color;
-        ctx.shadowBlur = 12;
+        stampGlow(4, 0, 14, bp.color, 0.45);
         ctx.strokeStyle = bp.color;
         ctx.lineWidth = 3.5;
         ctx.beginPath();
         ctx.moveTo(-28, 0);
         ctx.lineTo(14, 0);
+        strokeGlowPath(bp.color, 8, 0.4);
         ctx.stroke();
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
@@ -6306,8 +6446,6 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
         ctx.globalAlpha = alpha;
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
-        ctx.shadowColor = bolt.color;
-        ctx.shadowBlur = 18;
         ctx.strokeStyle = bolt.color;
         ctx.lineWidth = bolt.width * alpha + 1.5;
         ctx.beginPath();
@@ -6315,6 +6453,7 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
           if (idx === 0) ctx.moveTo(pt.x, pt.y);
           else ctx.lineTo(pt.x, pt.y);
         });
+        strokeGlowPath(bolt.color, bolt.width * 2.4 * alpha + 6, 0.45);
         ctx.stroke();
 
         // Forked sub-branches
@@ -6325,11 +6464,11 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
             if (idx === 0) ctx.moveTo(pt.x, pt.y);
             else ctx.lineTo(pt.x, pt.y);
           });
+          strokeGlowPath(bolt.color, Math.max(4, bolt.width * 1.2 * alpha + 2), 0.34);
           ctx.stroke();
         });
 
         // Pure core
-        ctx.shadowBlur = 0;
         ctx.strokeStyle = bolt.coreColor;
         ctx.lineWidth = Math.max(1.1, bolt.width * 0.36 * alpha);
         ctx.beginPath();
@@ -6354,8 +6493,6 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
         const headX = sw.startX + (sw.endX - sw.startX) * Math.min(1, prog * 1.45);
         ctx.save();
         ctx.globalAlpha = alpha;
-        ctx.shadowColor = sw.color;
-        ctx.shadowBlur = 14;
         ctx.strokeStyle = sw.color;
         ctx.lineWidth = 4.2 * alpha + 1.2;
         ctx.beginPath();
@@ -6476,9 +6613,13 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
         ctx.rotate(ang);
         ctx.globalAlpha = Math.min(1, env * 1.1);
 
-        // Outer plasma glow sheath
-        ctx.shadowColor = bm.outerColor;
-        ctx.shadowBlur = bm.isAtomic ? 28 : 18;
+        // Outer plasma glow sheath (additive wide aura + crisp bright core)
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha *= 0.38;
+        ctx.fillStyle = bm.outerColor;
+        ctx.fillRect(0, -beamH * 1.38, len, beamH * 2.76);
+        ctx.restore();
         const outerGrad = ctx.createLinearGradient(0, -beamH, 0, beamH);
         outerGrad.addColorStop(0, 'rgba(0,0,0,0)');
         outerGrad.addColorStop(0.2, bm.outerColor);
@@ -6489,8 +6630,6 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
         ctx.fillRect(0, -beamH, len, beamH * 2);
 
         // Blinding white inner beam core with slight pulse wobble
-        ctx.shadowBlur = 10;
-        ctx.shadowColor = bm.midColor;
         ctx.fillStyle = bm.coreColor;
         const coreH = beamH * (0.36 + Math.sin(elapsedSim * 45) * 0.05);
         ctx.fillRect(0, -coreH, len, coreH * 2);
@@ -6538,9 +6677,13 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
 
         ctx.save();
         ctx.globalAlpha = alpha;
-        // Blazing golden aura around the giant pillar
-        ctx.shadowColor = '#f59e0b';
-        ctx.shadowBlur = 24;
+        // Blazing golden aura around the giant pillar (fast additive sheath)
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha *= 0.32;
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(gs.x - wStaff * 0.85, gs.topY, wStaff * 1.7, Math.max(10, bottomY - gs.topY));
+        ctx.restore();
         const shaftGrad = ctx.createLinearGradient(gs.x - wStaff / 2, 0, gs.x + wStaff / 2, 0);
         shaftGrad.addColorStop(0, '#7f1d1d');
         shaftGrad.addColorStop(0.35, '#dc2626');
@@ -6721,8 +6864,6 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
         grad.addColorStop(0.82, '#f59e0b');
         grad.addColorStop(1, 'rgba(251, 191, 36, 0)');
 
-        ctx.shadowColor = '#f59e0b';
-        ctx.shadowBlur = 22;
         ctx.fillStyle = grad;
         const halfH = 7 * alpha + 1.5;
         ctx.beginPath();
@@ -6732,9 +6873,9 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
         ctx.lineTo(0, halfH);
         ctx.closePath();
         ctx.fill();
+        strokeGlowPath('#f59e0b', 10 * alpha + 2, 0.36);
 
         // Blazing white blade line
-        ctx.shadowBlur = 0;
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(-width * 0.48, -1.2 * alpha, width * 0.96, 2.4 * alpha);
         ctx.restore();
@@ -6784,11 +6925,7 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
         ctx.font = ft.isCalligraphy
           ? '900 15px ui-serif, Georgia, Cambria, serif'
           : '900 14px ui-monospace, SFMono-Regular, Menlo, monospace';
-        ctx.shadowColor = ft.glowColor;
-        ctx.shadowBlur = 14;
-        ctx.lineWidth = 3.6;
-        ctx.strokeStyle = 'rgba(2, 6, 23, 0.94)';
-        ctx.strokeText(ft.text, 0, 0);
+        strokeTextWithHalo(ft.text, 0, 0, ft.glowColor, 3.6, 0.48);
         ctx.fillStyle = ft.color;
         ctx.fillText(ft.text, 0, 0);
 
@@ -6901,17 +7038,14 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
                 ? `NGỰ KIẾM x${p.combo}`
                 : `LIÊN KÍCH x${p.combo}`;
         ctx.font = '900 10.5px ui-serif, Georgia, serif';
-        ctx.shadowColor = isGokuHero
+        const stampGlowColor = isGokuHero
           ? gokuMeta.glowColor
           : p.combo >= 10
             ? '#c084fc'
             : isHigh
               ? '#f59e0b'
               : '#2dd4bf';
-        ctx.shadowBlur = 10;
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = 'rgba(2, 6, 23, 0.92)';
-        ctx.strokeText(stampText, 0, 0);
+        strokeTextWithHalo(stampText, 0, 0, stampGlowColor, 3, 0.46);
         ctx.fillStyle = isGokuHero
           ? gokuMeta.primaryColor
           : p.combo >= 10
@@ -6959,14 +7093,10 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
         ctx.textBaseline = 'middle';
         const fontSize = Math.max(15, Math.min(24, Math.round(width * 0.044)));
         ctx.font = `900 ${fontSize}px ui-serif, Georgia, Cambria, serif`;
-        ctx.shadowColor = isWin ? '#f59e0b' : '#e11d48';
-        ctx.shadowBlur = 22;
-        ctx.lineWidth = 4.4;
-        ctx.strokeStyle = 'rgba(2, 6, 23, 0.95)';
         const headline = isWin
           ? 'CHIẾN THẮNG · ĐẮC ĐẠO'
           : 'BẠI TRẬN · TÂM MA PHẢN PHỆ';
-        ctx.strokeText(headline, 0, 0);
+        strokeTextWithHalo(headline, 0, 0, isWin ? '#f59e0b' : '#e11d48', 4.4, 0.56);
         ctx.fillStyle = isWin ? '#fef08a' : '#fda4af';
         ctx.fillText(headline, 0, 0);
         ctx.restore();
