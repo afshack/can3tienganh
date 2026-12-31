@@ -62,6 +62,11 @@ import {
   triggerFangYuanAttack,
   updateAndDrawFangYuanVfx,
 } from './fangYuanCanvasRenderer';
+import {
+  VfxSpriteEngine,
+  type VfxPaletteId,
+} from '../engine/vfxSpriteEngine';
+import type { VfxKey } from '../engine/vfxManifest';
 
 export type { DuelHeroId, GokuForm, XianxiaBossId };
 
@@ -565,6 +570,793 @@ function evalQuadBezier(
 }
 
 // =========================================================================
+// PIXELFX SPRITE DISPATCH HELPERS (60fps mobile cap & safe fallback)
+// =========================================================================
+
+const PRIORITY_VFX_PRELOAD: readonly VfxKey[] = [
+  'slash_sword',
+  'slash_double',
+  'impact_hit_spark',
+  'impact_crit',
+  'impact_blunt',
+  'shield_block',
+  'dust_heavy_landing',
+  'dash_haste',
+  'aura_charge',
+  'exp_small',
+];
+
+const BOSS_VFX_PALETTES: Record<XianxiaBossId, VfxPaletteId> = {
+  outer_disciple: 'phuong_nguyen_jade',
+  steward: 'boss_ice',
+  core_disciple: 'boss_fire',
+  elder: 'boss_thunder',
+  demon_lord: 'phuong_nguyen_blood',
+  heavenly_tribulation: 'boss_thunder',
+  giant_ape: 'boss_earth',
+  nine_tailed_fox: 'boss_fire',
+  azure_dragon: 'boss_ice',
+  sun_wukong: 'goku_ssj',
+  atomic_kaiju: 'boss_beast',
+};
+
+function spawnGokuPixelVfx(
+  engine: VfxSpriteEngine,
+  params: {
+    combo: number;
+    isFastKill: boolean;
+    playerX: number;
+    botX: number;
+    midY: number;
+    floorY: number;
+    charScale: number;
+    canvasWidth: number;
+    followPlayer: () => { x: number; y: number };
+  },
+): { flashAlpha: number; flashColor: string; extraShake: number } {
+  const { combo, isFastKill, playerX, botX, midY, floorY, charScale, canvasWidth, followPlayer } = params;
+  const form = getGokuForm(combo);
+  const scale = charScale * 1.15;
+  const isMui = form === 'mui';
+  const mainPalette: VfxPaletteId = isMui
+    ? 'goku_ui'
+    : combo >= 6
+      ? 'goku_kame'
+      : 'goku_ssj';
+
+  // Dash + dust takeoff
+  engine.spawn({
+    key: 'dash_haste',
+    x: playerX,
+    y: floorY - 4 * charScale,
+    scale: scale * 1.05,
+    palette: mainPalette,
+    layer: 'behind',
+    loop: false,
+    duration: 0.36,
+    fadeOutSeconds: 0.14,
+    followTarget: followPlayer,
+    offsetY: 30 * charScale,
+  });
+  engine.spawn({
+    key: 'dust_heavy_landing',
+    x: playerX - 6 * charScale,
+    y: floorY,
+    scale: charScale * 0.9,
+    palette: 'boss_earth',
+    layer: 'behind',
+    alpha: 0.72,
+  });
+
+  if (combo >= 6) {
+    // High Combo: Horizontal Kamehameha energy beam + colossal explosion!
+    const beamPalette: VfxPaletteId = isMui ? 'goku_ui' : 'goku_kame';
+    const beamDist = Math.max(120, botX - playerX);
+    const beamScaleX = Math.max(0.75, Math.min(2.4, beamDist / 215));
+    engine.spawn({
+      key: 'beam_arcane',
+      x: playerX + 18 * charScale,
+      y: midY + 12 * charScale,
+      scaleX: beamScaleX,
+      scaleY: isMui ? scale * 1.35 : scale * 1.12,
+      palette: beamPalette,
+      layer: 'front',
+      loop: false,
+      duration: 0.56,
+      fadeOutSeconds: 0.16,
+    });
+    engine.spawn({
+      key: combo >= 9 ? 'exp_big' : 'exp_plasma',
+      x: botX,
+      y: combo >= 9 ? floorY - 2 * charScale : midY,
+      scale: combo >= 9 ? charScale * 0.82 : charScale * 1.15,
+      palette: beamPalette,
+      layer: 'front',
+    });
+    engine.spawn({
+      key: 'lightning_thunderclap',
+      x: botX,
+      y: floorY - 4 * charScale,
+      scale: charScale * 0.92,
+      palette: beamPalette,
+      layer: 'front',
+      alpha: 0.9,
+    });
+    engine.spawn({
+      key: 'impact_anime_frame',
+      x: canvasWidth * 0.5,
+      y: midY,
+      scale: Math.max(1.2, canvasWidth / 280),
+      palette: beamPalette,
+      layer: 'front',
+      alpha: 0.58,
+    });
+    return {
+      flashAlpha: isMui ? 0.55 : 0.42,
+      flashColor: isMui ? '#e0f2fe' : '#bae6fd',
+      extraShake: isMui ? 4.5 : 3.2,
+    };
+  }
+
+  if (combo >= 3) {
+    // Mid Combo: Instant Transmission Blink + Ki Disc / Plasma Blast
+    engine.spawn({
+      key: 'dash_blink_out',
+      x: playerX,
+      y: floorY - 2 * charScale,
+      scale: charScale * 1.0,
+      palette: 'goku_ssj',
+      layer: 'behind',
+    });
+    engine.spawn({
+      key: 'dash_blink_in',
+      x: botX - 42 * charScale,
+      y: floorY - 2 * charScale,
+      scale: charScale * 0.95,
+      palette: 'goku_ssj',
+      layer: 'front',
+    });
+    engine.spawn({
+      key: isFastKill ? 'proj_plasma' : 'proj_energy_disc',
+      x: (playerX + botX) * 0.52,
+      y: midY,
+      scale: scale * 1.05,
+      palette: isFastKill ? 'goku_kame' : 'goku_ssj',
+      layer: 'front',
+      loop: false,
+      duration: 0.34,
+    });
+    engine.spawn({
+      key: 'exp_plasma',
+      x: botX,
+      y: midY,
+      scale: charScale * 0.85,
+      palette: isFastKill ? 'goku_kame' : 'goku_ssj',
+      layer: 'front',
+    });
+    engine.spawn({
+      key: 'impact_crit',
+      x: botX,
+      y: midY,
+      scale: charScale * 1.05,
+      palette: 'goku_ssj',
+      layer: 'front',
+    });
+    return {
+      flashAlpha: isFastKill ? 0.34 : 0.18,
+      flashColor: '#fef08a',
+      extraShake: isFastKill ? 2.2 : 1.0,
+    };
+  }
+
+  // Normal Hit: Dash shockwave & crisp spark
+  engine.spawn({
+    key: isFastKill ? 'slash_thrust' : 'impact_blunt',
+    x: isFastKill ? playerX + 36 * charScale : botX,
+    y: midY,
+    scale: isFastKill ? charScale * 1.15 : charScale * 1.1,
+    palette: 'goku_ssj',
+    layer: 'front',
+  });
+  engine.spawn({
+    key: isFastKill ? 'impact_crit' : 'impact_hit_spark',
+    x: botX,
+    y: midY,
+    scale: isFastKill ? charScale * 1.08 : charScale * 1.2,
+    palette: 'goku_ssj',
+    layer: 'front',
+  });
+  if (isFastKill) {
+    engine.spawn({
+      key: 'exp_small',
+      x: botX,
+      y: floorY - 4 * charScale,
+      scale: charScale * 0.68,
+      palette: 'goku_ssj',
+      layer: 'front',
+    });
+    return { flashAlpha: 0.28, flashColor: '#fef9c3', extraShake: 1.8 };
+  }
+  return { flashAlpha: 0, flashColor: '#fef9c3', extraShake: 0 };
+}
+
+function spawnFangYuanPixelVfx(
+  engine: VfxSpriteEngine,
+  params: {
+    combo: number;
+    isFastKill: boolean;
+    playerX: number;
+    botX: number;
+    midY: number;
+    floorY: number;
+    charScale: number;
+    canvasWidth: number;
+  },
+): { flashAlpha: number; flashColor: string; extraShake: number } {
+  const { combo, isFastKill, playerX, botX, midY, floorY, charScale, canvasWidth } = params;
+  const bladePalette: VfxPaletteId =
+    combo >= 5 ? 'phuong_nguyen_blood' : combo % 2 === 0 ? 'phuong_nguyen_jade' : 'phuong_nguyen_blood';
+
+  if (combo >= 8) {
+    // 8+ Combo: Void Demon Sovereign combo + Scythe + Spin + Formation Blast
+    engine.spawn({
+      key: 'slash_scythe',
+      x: botX - 24 * charScale,
+      y: floorY - 2 * charScale,
+      scale: charScale * 1.2,
+      palette: 'phuong_nguyen_blood',
+      layer: 'front',
+    });
+    engine.spawn({
+      key: 'slash_spin',
+      x: botX,
+      y: floorY - 4 * charScale,
+      scale: charScale * 1.05,
+      palette: 'phuong_nguyen_void',
+      layer: 'front',
+    });
+    engine.spawn({
+      key: 'aura_rune_circle',
+      x: botX,
+      y: floorY - 2 * charScale,
+      scale: charScale * 1.32,
+      palette: 'phuong_nguyen_void',
+      layer: 'behind',
+      loop: false,
+      duration: 0.95,
+      fadeOutSeconds: 0.3,
+    });
+    engine.spawn({
+      key: 'exp_dark',
+      x: botX,
+      y: floorY - 4 * charScale,
+      scale: charScale * 0.85,
+      palette: 'phuong_nguyen_blood',
+      layer: 'front',
+    });
+    engine.spawn({
+      key: 'impact_anime_frame',
+      x: canvasWidth * 0.5,
+      y: midY,
+      scale: Math.max(1.2, canvasWidth / 280),
+      palette: 'phuong_nguyen_void',
+      layer: 'front',
+      alpha: 0.52,
+    });
+    return { flashAlpha: 0.45, flashColor: '#fda4af', extraShake: 4.0 };
+  }
+
+  if (combo >= 5) {
+    // 5+ Combo: Crossed Slashes + Purple-Crimson Formation Burst under Boss
+    engine.spawn({
+      key: 'slash_double',
+      x: botX - 26 * charScale,
+      y: floorY - 2 * charScale,
+      scale: charScale * 1.22,
+      palette: 'phuong_nguyen_blood',
+      layer: 'front',
+    });
+    engine.spawn({
+      key: 'slash_heavy',
+      x: botX - 18 * charScale,
+      y: floorY,
+      scale: charScale * 1.05,
+      palette: 'phuong_nguyen_void',
+      layer: 'front',
+    });
+    engine.spawn({
+      key: 'aura_rune_circle',
+      x: botX,
+      y: floorY - 2 * charScale,
+      scale: charScale * 1.18,
+      palette: 'phuong_nguyen_void',
+      layer: 'behind',
+      loop: false,
+      duration: 0.85,
+      fadeOutSeconds: 0.28,
+    });
+    engine.spawn({
+      key: 'aura_mana_burst',
+      x: botX,
+      y: floorY - 6 * charScale,
+      scale: charScale * 0.92,
+      palette: 'phuong_nguyen_blood',
+      layer: 'front',
+    });
+    return { flashAlpha: 0.32, flashColor: '#f5d0fe', extraShake: 2.6 };
+  }
+
+  if (combo >= 3) {
+    // 3+ Combo: Cross Slash + Flying Blood Disc + Crit Spark
+    engine.spawn({
+      key: 'slash_double',
+      x: botX - 24 * charScale,
+      y: floorY - 2 * charScale,
+      scale: charScale * 1.12,
+      palette: 'phuong_nguyen_blood',
+      layer: 'front',
+    });
+    engine.spawn({
+      key: 'proj_energy_disc',
+      x: (playerX + botX) * 0.56,
+      y: midY,
+      scale: charScale * 1.0,
+      palette: 'phuong_nguyen_jade',
+      layer: 'front',
+      loop: false,
+      duration: 0.32,
+    });
+    engine.spawn({
+      key: 'impact_crit',
+      x: botX,
+      y: midY,
+      scale: charScale * 1.0,
+      palette: 'phuong_nguyen_blood',
+      layer: 'front',
+    });
+    return { flashAlpha: 0.2, flashColor: '#fecdd3', extraShake: 1.5 };
+  }
+
+  // Normal Hit: Blood Sea or Spring-Autumn Jade sword qi slash + spark
+  engine.spawn({
+    key: isFastKill ? 'slash_thrust' : 'slash_sword',
+    x: isFastKill ? playerX + 34 * charScale : botX - 26 * charScale,
+    y: isFastKill ? midY : floorY - 2 * charScale,
+    scale: isFastKill ? charScale * 1.18 : charScale * 1.24,
+    palette: bladePalette,
+    layer: 'front',
+  });
+  engine.spawn({
+    key: isFastKill ? 'impact_crit' : 'impact_hit_spark',
+    x: botX,
+    y: midY,
+    scale: isFastKill ? charScale * 1.08 : charScale * 1.18,
+    palette: bladePalette,
+    layer: 'front',
+  });
+  if (isFastKill) {
+    engine.spawn({
+      key: 'impact_anime_frame',
+      x: canvasWidth * 0.5,
+      y: midY,
+      scale: Math.max(1.15, canvasWidth / 290),
+      palette: bladePalette,
+      layer: 'front',
+      alpha: 0.42,
+    });
+    return { flashAlpha: 0.28, flashColor: '#fef08a', extraShake: 2.0 };
+  }
+  return { flashAlpha: 0, flashColor: '#fecdd3', extraShake: 0 };
+}
+
+function spawnBossCounterPixelVfx(
+  engine: VfxSpriteEngine,
+  params: {
+    bossId: XianxiaBossId;
+    heroId?: DuelHeroId;
+    botX: number;
+    playerX: number;
+    midY: number;
+    floorY: number;
+    charScale: number;
+    canvasWidth: number;
+  },
+): { flashAlpha: number; flashColor: string; extraShake: number } {
+  const { bossId, heroId, botX, playerX, midY, floorY, charScale, canvasWidth } = params;
+  const bossPalette = BOSS_VFX_PALETTES[bossId];
+
+  // Player defensive shield shatter & knockback dust
+  engine.spawn({
+    key: heroId === 'goku' ? 'shield_divine' : 'shield_block',
+    x: playerX + (heroId === 'goku' ? 0 : 12 * charScale),
+    y: heroId === 'goku' ? floorY - 2 * charScale : midY + 12 * charScale,
+    scale: charScale * 1.0,
+    palette: heroId === 'goku' ? 'goku_kame' : 'phuong_nguyen_jade',
+    layer: 'front',
+    loop: false,
+    duration: 0.42,
+    fadeOutSeconds: 0.16,
+  });
+  engine.spawn({
+    key: 'dust_heavy_landing',
+    x: playerX - 6 * charScale,
+    y: floorY,
+    scale: charScale * 0.92,
+    palette: bossId === 'giant_ape' || bossId === 'atomic_kaiju' ? 'boss_earth' : bossPalette,
+    layer: 'behind',
+    alpha: 0.8,
+  });
+
+  // All 11 Bosses — scaled from low-tier blades to Heavenly Tribulation & Kaiju Destruction
+  switch (bossId) {
+    // --- BRANCH 1: CULTIVATORS & HEAVENLY TRIBULATION (6 Bosses) ---
+    case 'outer_disciple':
+      engine.spawn({
+        key: 'proj_laser_bolt',
+        x: (botX + playerX) * 0.5,
+        y: midY,
+        flipX: true,
+        scale: charScale * 1.12,
+        palette: 'phuong_nguyen_jade',
+        layer: 'front',
+        loop: false,
+        duration: 0.28,
+      });
+      engine.spawn({
+        key: 'slash_sword',
+        x: playerX + 24 * charScale,
+        y: floorY - 2 * charScale,
+        flipX: true,
+        scale: charScale * 1.08,
+        palette: 'phuong_nguyen_jade',
+        layer: 'front',
+      });
+      return { flashAlpha: 0, flashColor: '#fca5a5', extraShake: 0 };
+
+    case 'steward':
+      engine.spawn({
+        key: 'proj_ice_lance',
+        x: (botX + playerX) * 0.46,
+        y: midY,
+        flipX: true,
+        scale: charScale * 1.05,
+        palette: 'boss_ice',
+        layer: 'front',
+        loop: false,
+        duration: 0.34,
+      });
+      engine.spawn({
+        key: 'slash_double',
+        x: playerX + 22 * charScale,
+        y: floorY - 2 * charScale,
+        flipX: true,
+        scale: charScale * 1.08,
+        palette: 'boss_ice',
+        layer: 'front',
+      });
+      engine.spawn({
+        key: 'impact_parry',
+        x: playerX + 8 * charScale,
+        y: floorY - 4 * charScale,
+        scale: charScale * 0.9,
+        palette: 'boss_ice',
+        layer: 'front',
+      });
+      return { flashAlpha: 0.14, flashColor: '#cffafe', extraShake: 0.6 };
+
+    case 'core_disciple':
+      engine.spawn({
+        key: 'aura_rune_circle',
+        x: botX,
+        y: floorY - 2 * charScale,
+        scale: charScale * 1.05,
+        palette: 'boss_fire',
+        layer: 'behind',
+        loop: false,
+        duration: 0.72,
+        fadeOutSeconds: 0.25,
+      });
+      engine.spawn({
+        key: 'proj_energy_disc',
+        x: (botX + playerX) * 0.48,
+        y: midY,
+        flipX: true,
+        scale: charScale * 1.08,
+        palette: 'goku_ssj',
+        layer: 'front',
+        loop: false,
+        duration: 0.34,
+      });
+      engine.spawn({
+        key: 'slash_heavy',
+        x: playerX + 20 * charScale,
+        y: floorY,
+        flipX: true,
+        scale: charScale * 1.02,
+        palette: 'boss_fire',
+        layer: 'front',
+      });
+      return { flashAlpha: 0.18, flashColor: '#fef08a', extraShake: 1.2 };
+
+    case 'elder':
+      engine.spawn({
+        key: 'aura_rune_circle',
+        x: playerX,
+        y: floorY - 2 * charScale,
+        scale: charScale * 1.22,
+        palette: 'boss_thunder',
+        layer: 'behind',
+        loop: false,
+        duration: 0.85,
+        fadeOutSeconds: 0.28,
+      });
+      engine.spawn({
+        key: 'proj_plasma',
+        x: (botX + playerX) * 0.5,
+        y: midY - 6 * charScale,
+        flipX: true,
+        scale: charScale * 1.05,
+        palette: 'boss_thunder',
+        layer: 'front',
+        loop: false,
+        duration: 0.36,
+      });
+      engine.spawn({
+        key: 'aura_mana_burst',
+        x: playerX,
+        y: floorY - 4 * charScale,
+        scale: charScale * 0.96,
+        palette: 'boss_thunder',
+        layer: 'front',
+      });
+      return { flashAlpha: 0.22, flashColor: '#e9d5ff', extraShake: 1.8 };
+
+    case 'demon_lord':
+      engine.spawn({
+        key: 'aura_rune_circle',
+        x: botX,
+        y: floorY - 2 * charScale,
+        scale: charScale * 1.25,
+        palette: 'phuong_nguyen_blood',
+        layer: 'behind',
+        loop: false,
+        duration: 0.88,
+        fadeOutSeconds: 0.26,
+      });
+      engine.spawn({
+        key: 'slash_scythe',
+        x: playerX + 26 * charScale,
+        y: floorY - 2 * charScale,
+        flipX: true,
+        scale: charScale * 1.15,
+        palette: 'boss_beast',
+        layer: 'front',
+      });
+      engine.spawn({
+        key: 'lightning_chain',
+        x: botX - 18 * charScale,
+        y: floorY - 8 * charScale,
+        flipX: true,
+        scale: charScale * 0.95,
+        palette: 'boss_thunder',
+        layer: 'front',
+      });
+      engine.spawn({
+        key: 'exp_dark',
+        x: playerX,
+        y: floorY - 4 * charScale,
+        scale: charScale * 0.72,
+        palette: 'phuong_nguyen_blood',
+        layer: 'front',
+      });
+      return { flashAlpha: 0.26, flashColor: '#fda4af', extraShake: 2.2 };
+
+    case 'heavenly_tribulation':
+      // Nine-Heavens Tribulation Lightning smashing down from sky onto player!
+      engine.spawn({
+        key: 'lightning_strike',
+        x: playerX,
+        y: floorY - 2 * charScale,
+        scaleX: charScale * 1.05,
+        scaleY: Math.max(1.1, charScale * 1.25),
+        palette: 'boss_thunder',
+        layer: 'front',
+      });
+      engine.spawn({
+        key: 'lightning_thunderclap',
+        x: playerX,
+        y: floorY - 2 * charScale,
+        scale: charScale * 0.98,
+        palette: 'boss_thunder',
+        layer: 'front',
+      });
+      engine.spawn({
+        key: 'exp_plasma',
+        x: playerX,
+        y: midY,
+        scale: charScale * 0.85,
+        palette: 'boss_thunder',
+        layer: 'front',
+      });
+      engine.spawn({
+        key: 'impact_anime_frame',
+        x: canvasWidth * 0.5,
+        y: midY,
+        scale: Math.max(1.2, canvasWidth / 280),
+        palette: 'boss_thunder',
+        layer: 'front',
+        alpha: 0.55,
+      });
+      return { flashAlpha: 0.42, flashColor: '#e9d5ff', extraShake: 3.4 };
+
+    // --- BRANCH 2: MYTHIC BEASTS & KAIJU (5 Bosses) ---
+    case 'giant_ape':
+      engine.spawn({
+        key: 'slash_claw',
+        x: playerX + 20 * charScale,
+        y: floorY - 2 * charScale,
+        flipX: true,
+        scale: charScale * 1.15,
+        palette: 'boss_earth',
+        layer: 'front',
+      });
+      engine.spawn({
+        key: 'impact_ground_slam',
+        x: playerX + 8 * charScale,
+        y: floorY,
+        scale: charScale * 0.82,
+        palette: 'boss_earth',
+        layer: 'front',
+      });
+      return { flashAlpha: 0.18, flashColor: '#fed7aa', extraShake: 2.0 };
+
+    case 'nine_tailed_fox':
+      engine.spawn({
+        key: 'proj_fireball',
+        x: (botX + playerX) * 0.46,
+        y: midY - 12 * charScale,
+        flipX: true,
+        scale: charScale * 1.08,
+        palette: 'boss_fire',
+        layer: 'front',
+        loop: false,
+        duration: 0.42,
+      });
+      engine.spawn({
+        key: 'beam_fire_breath',
+        x: botX - 24 * charScale,
+        y: midY + 4 * charScale,
+        flipX: true,
+        scaleX: Math.max(0.85, (botX - playerX) / 170),
+        scaleY: charScale * 0.92,
+        palette: 'phuong_nguyen_void',
+        layer: 'front',
+        loop: false,
+        duration: 0.48,
+        fadeOutSeconds: 0.16,
+      });
+      engine.spawn({
+        key: 'dust_poof',
+        x: playerX,
+        y: floorY - 2 * charScale,
+        scale: charScale * 0.95,
+        palette: 'boss_fire',
+        layer: 'front',
+      });
+      return { flashAlpha: 0.2, flashColor: '#fbcfe8', extraShake: 1.5 };
+
+    case 'azure_dragon':
+      engine.spawn({
+        key: 'slash_claw',
+        x: playerX + 24 * charScale,
+        y: floorY - 4 * charScale,
+        flipX: true,
+        scale: charScale * 1.12,
+        palette: 'boss_ice',
+        layer: 'front',
+      });
+      engine.spawn({
+        key: 'beam_arcane',
+        x: botX - 28 * charScale,
+        y: midY + 6 * charScale,
+        flipX: true,
+        scaleX: Math.max(0.85, Math.min(2.2, (botX - playerX) / 215)),
+        scaleY: charScale * 1.05,
+        palette: 'boss_ice',
+        layer: 'front',
+        loop: false,
+        duration: 0.5,
+        fadeOutSeconds: 0.16,
+      });
+      engine.spawn({
+        key: 'lightning_zap',
+        x: playerX,
+        y: midY,
+        scale: charScale * 0.95,
+        palette: 'boss_ice',
+        layer: 'front',
+      });
+      return { flashAlpha: 0.26, flashColor: '#cffafe', extraShake: 2.2 };
+
+    case 'sun_wukong':
+      engine.spawn({
+        key: 'dash_blink_in',
+        x: playerX + 34 * charScale,
+        y: floorY - 2 * charScale,
+        scale: charScale * 0.96,
+        palette: 'goku_ssj',
+        layer: 'behind',
+      });
+      engine.spawn({
+        key: 'slash_heavy',
+        x: playerX + 24 * charScale,
+        y: floorY,
+        flipX: true,
+        scale: charScale * 1.15,
+        palette: 'boss_fire',
+        layer: 'front',
+      });
+      engine.spawn({
+        key: 'impact_ground_slam',
+        x: playerX,
+        y: floorY,
+        scale: charScale * 0.88,
+        palette: 'goku_ssj',
+        layer: 'front',
+      });
+      engine.spawn({
+        key: 'lightning_thunderclap',
+        x: playerX,
+        y: floorY - 2 * charScale,
+        scale: charScale * 0.9,
+        palette: 'boss_fire',
+        layer: 'front',
+      });
+      return { flashAlpha: 0.3, flashColor: '#fef08a', extraShake: 2.8 };
+
+    case 'atomic_kaiju':
+      engine.spawn({
+        key: 'beam_arcane',
+        x: botX - 24 * charScale,
+        y: midY + 4 * charScale,
+        flipX: true,
+        scaleX: Math.max(1.0, Math.min(2.5, (botX - playerX + 30) / 215)),
+        scaleY: charScale * 1.42,
+        palette: 'goku_kame',
+        layer: 'front',
+        loop: false,
+        duration: 0.62,
+        fadeOutSeconds: 0.18,
+      });
+      engine.spawn({
+        key: 'exp_implosion',
+        x: playerX + 6 * charScale,
+        y: midY,
+        scale: charScale * 0.9,
+        palette: 'goku_kame',
+        layer: 'front',
+      });
+      engine.spawn({
+        key: 'exp_big',
+        x: playerX,
+        y: floorY - 2 * charScale,
+        scale: charScale * 0.72,
+        palette: 'boss_beast',
+        layer: 'front',
+      });
+      engine.spawn({
+        key: 'impact_ground_slam',
+        x: playerX,
+        y: floorY,
+        scale: charScale * 0.95,
+        palette: 'boss_earth',
+        layer: 'behind',
+      });
+      return { flashAlpha: 0.44, flashColor: '#bae6fd', extraShake: 3.8 };
+  }
+}
+
+// =========================================================================
 // MAIN COMPONENT
 // =========================================================================
 
@@ -573,6 +1365,13 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const propsRef = useRef<DuelCanvasProps>(props);
   const isDarkRef = useRef<boolean>(false);
+  const vfxEngineRef = useRef<VfxSpriteEngine | null>(null);
+  const victoryTimersRef = useRef<number[]>([]);
+  const playerAuraIdRef = useRef<number | null>(null);
+  const playerRuneIdRef = useRef<number | null>(null);
+  const playerAuraTierRef = useRef<string>('none');
+  const bossAuraIdRef = useRef<number | null>(null);
+  const bossAuraBossIdRef = useRef<XianxiaBossId | null>(null);
 
   propsRef.current = props;
 
@@ -606,9 +1405,21 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
     shakeMaxTime: 0.2,
     shakeMag: 0,
     fastKillDimTimer: 0,
+    critFlashTimer: 0,
+    critFlashMaxTime: 0.18,
+    critFlashAlpha: 0,
+    critFlashColor: '#fef08a',
     redVignetteFlash: 0,
     distantLightningFlash: 0,
     nextDistantFlash: 1.8,
+
+    // Live fighter anchor coordinates updated each frame for followTarget VFX
+    livePlayerX: 140,
+    livePlayerY: 165,
+    liveBotX: 480,
+    liveBotY: 165,
+    liveFloorY: 170,
+    liveCharScale: 1,
 
     // Shield break
     shieldCrackLife: 0,
@@ -665,6 +1476,76 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
     return () => mo.disconnect();
   }, []);
 
+  // Initialize VfxSpriteEngine (capped at 35 live instances for 60fps mobile) & clean up on unmount
+  useEffect(() => {
+    const engine = new VfxSpriteEngine({
+      maxActiveInstances: 35,
+      maxCacheEntries: 36,
+      maxCacheBytes: 36 * 1024 * 1024,
+    });
+    vfxEngineRef.current = engine;
+    // Priority preload first for snappy first-hit visuals, then remaining sheets asynchronously
+    engine.preload(PRIORITY_VFX_PRELOAD);
+    const idleTimer = window.setTimeout(() => {
+      engine.preload();
+    }, 180);
+
+    return () => {
+      window.clearTimeout(idleTimer);
+      for (const tid of victoryTimersRef.current) {
+        window.clearTimeout(tid);
+      }
+      victoryTimersRef.current = [];
+      playerAuraIdRef.current = null;
+      playerRuneIdRef.current = null;
+      playerAuraTierRef.current = 'none';
+      bossAuraIdRef.current = null;
+      bossAuraBossIdRef.current = null;
+      engine.dispose();
+      vfxEngineRef.current = null;
+    };
+  }, []);
+
+  // Clean active VFX when switching Boss & attach menacing aura to Supreme Boss (atomic_kaiju)
+  useEffect(() => {
+    const engine = vfxEngineRef.current;
+    for (const tid of victoryTimersRef.current) {
+      window.clearTimeout(tid);
+    }
+    victoryTimersRef.current = [];
+    if (!engine) return;
+
+    if (bossAuraBossIdRef.current !== props.bossId) {
+      engine.clear();
+      playerAuraIdRef.current = null;
+      playerRuneIdRef.current = null;
+      playerAuraTierRef.current = 'none';
+      bossAuraIdRef.current = null;
+      bossAuraBossIdRef.current = props.bossId;
+    }
+
+    if (props.status === 'playing' && props.bossId === 'atomic_kaiju' && bossAuraIdRef.current === null) {
+      const s = animRef.current;
+      bossAuraIdRef.current = engine.spawn({
+        key: 'aura_charge',
+        x: s.liveBotX,
+        y: s.liveFloorY,
+        scale: Math.max(0.9, s.liveCharScale * 1.45),
+        palette: 'boss_beast',
+        layer: 'behind',
+        loop: true,
+        alpha: 0.56,
+        followTarget: () => ({
+          x: animRef.current.liveBotX,
+          y: animRef.current.liveFloorY - 2 * animRef.current.liveCharScale,
+        }),
+      });
+    } else if (props.status !== 'playing' && bossAuraIdRef.current !== null) {
+      engine.stop(bossAuraIdRef.current);
+      bossAuraIdRef.current = null;
+    }
+  }, [props.bossId, props.status]);
+
   // Reset internal VFX cleanly on fresh match
   useEffect(() => {
     if (
@@ -696,6 +1577,8 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
       s.koElapsed = 0;
       s.shakeTime = 0;
       s.fastKillDimTimer = 0;
+      s.critFlashTimer = 0;
+      s.critFlashAlpha = 0;
       s.redVignetteFlash = 0;
       s.shieldCrackLife = 0;
       s.comboBadgeScale = 1;
@@ -709,6 +1592,33 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
       resetCultivatorHighBossVfxState(s.cultivatorHighVfx);
       resetMythicBeastBossVfxState(s.mythicBeastVfx);
       resetLegendaryBossVfxState(s.legendaryVfx);
+      for (const tid of victoryTimersRef.current) {
+        window.clearTimeout(tid);
+      }
+      victoryTimersRef.current = [];
+      if (vfxEngineRef.current) {
+        vfxEngineRef.current.clear();
+      }
+      playerAuraIdRef.current = null;
+      playerRuneIdRef.current = null;
+      playerAuraTierRef.current = 'none';
+      bossAuraIdRef.current = null;
+      if (props.bossId === 'atomic_kaiju' && vfxEngineRef.current) {
+        bossAuraIdRef.current = vfxEngineRef.current.spawn({
+          key: 'aura_charge',
+          x: s.liveBotX,
+          y: s.liveFloorY,
+          scale: Math.max(0.9, s.liveCharScale * 1.45),
+          palette: 'boss_beast',
+          layer: 'behind',
+          loop: true,
+          alpha: 0.56,
+          followTarget: () => ({
+            x: animRef.current.liveBotX,
+            y: animRef.current.liveFloorY - 2 * animRef.current.liveCharScale,
+          }),
+        });
+      }
       s.bossAttackTurn = 0;
       s.callouts = [];
       s.sparks = [];
@@ -740,7 +1650,7 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
     props.heroId,
   ]);
 
-  // Combo seal pop bounce & Son Goku Combo Transformation Burst (x2 SSJ2 · x5 GOD · x7 MUI)
+  // Combo seal pop bounce, Son Goku Transformation Burst & persistent PixelFX behind-layer auras
   useEffect(() => {
     const s = animRef.current;
     if (props.combo > s.lastCombo && props.combo >= 2) {
@@ -748,8 +1658,140 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
     }
     s.lastCombo = props.combo;
 
+    const engine = vfxEngineRef.current;
+    const isGoku = props.heroId === 'goku';
     const nextForm = getGokuForm(props.combo);
-    if (props.heroId === 'goku') {
+
+    if (engine) {
+      let desiredTier = 'none';
+      if (props.status === 'playing') {
+        if (isGoku) {
+          if (nextForm === 'mui') desiredTier = 'goku_mui';
+          else if (props.combo >= 6) desiredTier = 'goku_high';
+          else if (props.combo >= 3) desiredTier = 'goku_mid';
+        } else {
+          if (props.combo >= 8) desiredTier = 'fy_8';
+          else if (props.combo >= 5) desiredTier = 'fy_5';
+          else if (props.combo >= 3) desiredTier = 'fy_3';
+        }
+      }
+
+      if (desiredTier !== playerAuraTierRef.current) {
+        if (playerAuraIdRef.current !== null) {
+          engine.stop(playerAuraIdRef.current);
+          playerAuraIdRef.current = null;
+        }
+        if (playerRuneIdRef.current !== null) {
+          engine.stop(playerRuneIdRef.current);
+          playerRuneIdRef.current = null;
+        }
+        playerAuraTierRef.current = desiredTier;
+
+        const followPlayerFeet = () => ({
+          x: animRef.current.livePlayerX,
+          y: animRef.current.liveFloorY - 2 * animRef.current.liveCharScale,
+        });
+        const auraScale = Math.max(0.85, s.liveCharScale * 1.15);
+
+        if (desiredTier === 'goku_mui') {
+          playerAuraIdRef.current = engine.spawn({
+            key: 'aura_charge',
+            x: s.livePlayerX,
+            y: s.liveFloorY,
+            scale: auraScale * 1.18,
+            palette: 'goku_ui',
+            layer: 'behind',
+            loop: true,
+            alpha: 0.78,
+            followTarget: followPlayerFeet,
+          });
+          playerRuneIdRef.current = engine.spawn({
+            key: 'aura_rune_circle',
+            x: s.livePlayerX,
+            y: s.liveFloorY,
+            scale: auraScale * 0.96,
+            palette: 'goku_ui',
+            layer: 'behind',
+            loop: true,
+            alpha: 0.65,
+            followTarget: followPlayerFeet,
+          });
+        } else if (desiredTier === 'goku_high') {
+          playerAuraIdRef.current = engine.spawn({
+            key: 'aura_charge',
+            x: s.livePlayerX,
+            y: s.liveFloorY,
+            scale: auraScale * 1.12,
+            palette: 'goku_ssj',
+            layer: 'behind',
+            loop: true,
+            alpha: 0.74,
+            followTarget: followPlayerFeet,
+          });
+        } else if (desiredTier === 'goku_mid') {
+          playerAuraIdRef.current = engine.spawn({
+            key: 'aura_charge',
+            x: s.livePlayerX,
+            y: s.liveFloorY,
+            scale: auraScale * 0.95,
+            palette: 'goku_ssj',
+            layer: 'behind',
+            loop: true,
+            alpha: 0.54,
+            followTarget: followPlayerFeet,
+          });
+        } else if (desiredTier === 'fy_8') {
+          playerAuraIdRef.current = engine.spawn({
+            key: 'aura_charge',
+            x: s.livePlayerX,
+            y: s.liveFloorY,
+            scale: auraScale * 1.14,
+            palette: 'phuong_nguyen_void',
+            layer: 'behind',
+            loop: true,
+            alpha: 0.76,
+            followTarget: followPlayerFeet,
+          });
+          playerRuneIdRef.current = engine.spawn({
+            key: 'aura_rune_circle',
+            x: s.livePlayerX,
+            y: s.liveFloorY,
+            scale: auraScale * 1.0,
+            palette: 'phuong_nguyen_void',
+            layer: 'behind',
+            loop: true,
+            alpha: 0.72,
+            followTarget: followPlayerFeet,
+          });
+        } else if (desiredTier === 'fy_5') {
+          playerRuneIdRef.current = engine.spawn({
+            key: 'aura_rune_circle',
+            x: s.livePlayerX,
+            y: s.liveFloorY,
+            scale: auraScale * 0.92,
+            palette: 'phuong_nguyen_void',
+            layer: 'behind',
+            loop: true,
+            alpha: 0.62,
+            followTarget: followPlayerFeet,
+          });
+        } else if (desiredTier === 'fy_3') {
+          playerAuraIdRef.current = engine.spawn({
+            key: 'aura_charge',
+            x: s.livePlayerX,
+            y: s.liveFloorY,
+            scale: auraScale * 0.94,
+            palette: 'phuong_nguyen_jade',
+            layer: 'behind',
+            loop: true,
+            alpha: 0.52,
+            followTarget: followPlayerFeet,
+          });
+        }
+      }
+    }
+
+    if (isGoku) {
       if (
         getGokuFormRank(nextForm) > getGokuFormRank(s.lastGokuForm) &&
         nextForm !== 'base'
@@ -763,6 +1805,16 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
           floorY: layout.floorY,
           form: nextForm,
         });
+        if (engine) {
+          engine.spawn({
+            key: 'aura_mana_burst',
+            x: layout.playerBaseX,
+            y: layout.floorY - 4 * layout.charScale,
+            scale: layout.charScale * 1.05,
+            palette: nextForm === 'mui' ? 'goku_ui' : nextForm === 'ssbkk' ? 'goku_kame' : 'goku_ssj',
+            layer: 'front',
+          });
+        }
         s.playerAuraBurst = 1.0;
         s.shakeTime = Math.max(s.shakeTime, 0.28);
         s.shakeMaxTime = Math.max(s.shakeMaxTime, 0.28);
@@ -775,18 +1827,18 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
     } else {
       s.lastGokuForm = 'base';
     }
-  }, [props.combo, props.heroId]);
+  }, [props.combo, props.heroId, props.status]);
 
-  // K.O. climax slow-mo, celebratory qi bursts & pentatonic fanfare
+  // K.O. climax slow-mo, staggered PixelFX Boss explosions & celebratory qi bursts
   useEffect(() => {
     const s = animRef.current;
     if (props.status !== 'playing' && s.lastStatus === 'playing') {
       s.lastStatus = props.status;
       s.koSlowmoTimer = 0.65;
       s.koElapsed = 0;
-      s.shakeTime = 0.36;
-      s.shakeMaxTime = 0.36;
-      s.shakeMag = 6.5;
+      s.shakeTime = 0.42;
+      s.shakeMaxTime = 0.42;
+      s.shakeMag = 9.0;
 
       const canvas = canvasRef.current;
       const w = canvas ? canvas.clientWidth || 640 : 640;
@@ -798,6 +1850,109 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
         isWin && props.bossId === 'heavenly_tribulation'
           ? h * 0.34
           : layout.floorY - 34 * layout.charScale;
+
+      // Brief bright impact flash on K.O.
+      s.critFlashTimer = 0.22;
+      s.critFlashMaxTime = 0.22;
+      s.critFlashAlpha = isWin ? 0.52 : 0.36;
+      s.critFlashColor = isWin ? '#fef08a' : '#fda4af';
+
+      const engine = vfxEngineRef.current;
+      if (engine) {
+        for (const tid of victoryTimersRef.current) {
+          window.clearTimeout(tid);
+        }
+        victoryTimersRef.current = [];
+
+        if (isWin) {
+          const finPalette: VfxPaletteId =
+            props.heroId === 'goku' ? 'goku_ssj' : 'phuong_nguyen_blood';
+          // Wave 1 (immediate): flash + side explosion
+          engine.spawn({
+            key: 'impact_anime_frame',
+            x: w * 0.5,
+            y: targetY,
+            scale: Math.max(1.25, w / 270),
+            palette: finPalette,
+            layer: 'front',
+            alpha: 0.62,
+          });
+          engine.spawn({
+            key: 'exp_plasma',
+            x: targetX - 18 * layout.charScale,
+            y: targetY - 10 * layout.charScale,
+            scale: layout.charScale * 0.92,
+            palette: finPalette,
+            layer: 'front',
+          });
+
+          // Wave 2 (210ms): offset secondary blast
+          const t1 = window.setTimeout(() => {
+            const eng = vfxEngineRef.current;
+            if (!eng) return;
+            eng.spawn({
+              key: 'exp_dark',
+              x: targetX + 20 * layout.charScale,
+              y: targetY + 14 * layout.charScale,
+              scale: layout.charScale * 0.85,
+              palette: props.heroId === 'goku' ? 'goku_kame' : 'phuong_nguyen_void',
+              layer: 'front',
+            });
+            animRef.current.shakeTime = Math.max(animRef.current.shakeTime, 0.26);
+            animRef.current.shakeMaxTime = Math.max(animRef.current.shakeMaxTime, 0.26);
+            animRef.current.shakeMag = Math.max(animRef.current.shakeMag, 7.5);
+          }, 210);
+
+          // Wave 3 (420ms): grand centerpiece explosion + mana burst
+          const t2 = window.setTimeout(() => {
+            const eng = vfxEngineRef.current;
+            if (!eng) return;
+            eng.spawn({
+              key: 'exp_big',
+              x: targetX,
+              y: layout.floorY - 4 * layout.charScale,
+              scale: layout.charScale * 0.95,
+              palette: 'boss_fire',
+              layer: 'front',
+            });
+            eng.spawn({
+              key: 'aura_mana_burst',
+              x: targetX,
+              y: layout.floorY - 8 * layout.charScale,
+              scale: layout.charScale * 1.15,
+              palette: 'goku_ssj',
+              layer: 'front',
+            });
+            animRef.current.critFlashTimer = 0.16;
+            animRef.current.critFlashMaxTime = 0.16;
+            animRef.current.critFlashAlpha = 0.42;
+            animRef.current.critFlashColor = '#fef9c3';
+            animRef.current.shakeTime = Math.max(animRef.current.shakeTime, 0.34);
+            animRef.current.shakeMaxTime = Math.max(animRef.current.shakeMaxTime, 0.34);
+            animRef.current.shakeMag = Math.max(animRef.current.shakeMag, 10.0);
+          }, 420);
+
+          victoryTimersRef.current.push(t1, t2);
+        } else {
+          // Defeat burst on player
+          engine.spawn({
+            key: 'exp_dark',
+            x: targetX,
+            y: layout.floorY - 4 * layout.charScale,
+            scale: layout.charScale * 0.85,
+            palette: 'boss_beast',
+            layer: 'front',
+          });
+          engine.spawn({
+            key: 'dust_poof',
+            x: targetX,
+            y: layout.floorY - 2 * layout.charScale,
+            scale: layout.charScale * 1.1,
+            palette: 'boss_beast',
+            layer: 'front',
+          });
+        }
+      }
 
       s.shockwaves.push({
         x: targetX,
@@ -830,11 +1985,10 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
           isStreak: true,
         });
       }
-
     } else if (props.status === 'playing') {
       s.lastStatus = 'playing';
     }
-  }, [props.status, props.bossId]);
+  }, [props.status, props.bossId, props.heroId]);
 
   // Trigger combat VFX strictly once per lastAction.id
   useEffect(() => {
@@ -922,6 +2076,30 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
           s.fastKillDimTimer = 0.08;
         }
 
+        const gokuPfx = vfxEngineRef.current
+          ? spawnGokuPixelVfx(vfxEngineRef.current, {
+              combo: comboCount,
+              isFastKill: isFastKill || isComboSkill,
+              playerX: playerBaseX,
+              botX: bossHitX,
+              midY: bossHitY,
+              floorY,
+              charScale,
+              canvasWidth: w,
+              followPlayer: () => ({
+                x: animRef.current.livePlayerX,
+                y: animRef.current.liveFloorY - 34 * animRef.current.liveCharScale,
+              }),
+            })
+          : null;
+        if (gokuPfx && gokuPfx.flashAlpha > 0) {
+          s.critFlashTimer = 0.14;
+          s.critFlashMaxTime = 0.14;
+          s.critFlashAlpha = Math.max(s.critFlashAlpha, gokuPfx.flashAlpha);
+          s.critFlashColor = gokuPfx.flashColor;
+          s.shakeMag = Math.max(s.shakeMag, res.shakeMag + gokuPfx.extraShake);
+        }
+
         spawnQiSparks(
           bossHitX,
           bossHitY,
@@ -957,6 +2135,18 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
         floorY,
         charScale,
       });
+      const fyPfx = vfxEngineRef.current
+        ? spawnFangYuanPixelVfx(vfxEngineRef.current, {
+            combo: comboCount,
+            isFastKill: fyRes.isFastKill || isComboSkill,
+            playerX: playerBaseX,
+            botX: bossHitX,
+            midY: bossHitY,
+            floorY,
+            charScale,
+            canvasWidth: w,
+          })
+        : null;
       s.playerOffsetX = Math.min(w * 0.14, 38 * charScale);
       s.playerLean = 0.24;
       s.playerSwing = 1.0;
@@ -968,7 +2158,13 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
       s.hitstopTimer = fyRes.isFastKill ? 0.055 : 0.032;
       s.shakeTime = Math.max(s.shakeTime, fyRes.shakeTime);
       s.shakeMaxTime = Math.max(s.shakeMaxTime, fyRes.shakeTime);
-      s.shakeMag = Math.max(s.shakeMag, fyRes.shakeMag);
+      s.shakeMag = Math.max(s.shakeMag, fyRes.shakeMag + (fyPfx?.extraShake ?? 0));
+      if (fyPfx && fyPfx.flashAlpha > 0) {
+        s.critFlashTimer = 0.14;
+        s.critFlashMaxTime = 0.14;
+        s.critFlashAlpha = Math.max(s.critFlashAlpha, fyPfx.flashAlpha);
+        s.critFlashColor = fyPfx.flashColor;
+      }
       s.callouts.push({
         x: bossHitX - 6,
         y: Math.max(58, bossHitY - 40 * charScale),
@@ -1141,6 +2337,28 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
         s.botSwing = 1.0;
       }
       s.botAuraBurst = 0.52;
+
+      if (vfxEngineRef.current) {
+        const bossPfx = spawnBossCounterPixelVfx(vfxEngineRef.current, {
+          bossId: props.bossId,
+          heroId: props.heroId,
+          botX: botBaseX,
+          playerX: playerBaseX,
+          midY,
+          floorY,
+          charScale,
+          canvasWidth: w,
+        });
+        if (bossPfx.flashAlpha > 0) {
+          s.critFlashTimer = 0.14;
+          s.critFlashMaxTime = 0.14;
+          s.critFlashAlpha = Math.max(s.critFlashAlpha, bossPfx.flashAlpha);
+          s.critFlashColor = bossPfx.flashColor;
+        }
+        if (bossPfx.extraShake > 0) {
+          s.shakeMag = Math.min(16, s.shakeMag + bossPfx.extraShake * 0.6);
+        }
+      }
 
       // Jade Qi Barrier crack + flying crystal shards
       const shieldX = playerBaseX + 20 * charScale;
@@ -4499,6 +5717,8 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
       s.playerAuraBurst = Math.max(0, s.playerAuraBurst - rawDt * 1.4);
       s.botAuraBurst = Math.max(0, s.botAuraBurst - rawDt * 1.4);
       s.fastKillDimTimer = Math.max(0, s.fastKillDimTimer - rawDt);
+      s.critFlashTimer = Math.max(0, s.critFlashTimer - rawDt);
+      if (s.critFlashTimer === 0) s.critFlashAlpha = 0;
       s.redVignetteFlash = Math.max(0, s.redVignetteFlash - rawDt * 1.6);
       s.shieldCrackLife = Math.max(0, s.shieldCrackLife - rawDt);
       s.comboBadgeScale += (1 - s.comboBadgeScale) * Math.min(1, rawDt * 11);
@@ -4538,6 +5758,15 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
         computeArenaLayout(width, height);
       const playerX = playerBaseX + s.playerOffsetX;
       const botX = botBaseX + s.botOffsetX;
+
+      // Sync live combatant anchors for PixelFX followTarget callbacks
+      s.livePlayerX = playerX;
+      s.livePlayerY = floorY - 34 * charScale;
+      s.liveBotX = botX;
+      s.liveBotY = isTribulation ? height * 0.36 : floorY - 34 * charScale;
+      s.liveFloorY = floorY;
+      s.liveCharScale = charScale;
+
       const playerDefeated = p.status === 'defeat' ? Math.min(1, s.koElapsed * 2) : 0;
       const botDefeated = p.status === 'victory' ? Math.min(1, s.koElapsed * 2) : 0;
 
@@ -4687,6 +5916,13 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
             ghostColor: g.color,
           });
         }
+      }
+
+      // --- LAYER 2 (PIXELFX BEHIND): Auras, Rune Circles, Dash Afterimages & Ground Dust ---
+      const vfxEngine = vfxEngineRef.current;
+      if (vfxEngine) {
+        vfxEngine.update(dt);
+        vfxEngine.render(ctx, 'behind');
       }
 
       // --- LAYER 5: MAIN COMBATANTS ---
@@ -5432,12 +6668,28 @@ export function DuelCanvas2D(props: DuelCanvasProps) {
         ctx.restore();
       }
 
+      // --- LAYER 4 (PIXELFX FRONT): Slashes, Beams, Projectiles, Lightning, Explosions & Shields ---
+      if (vfxEngine) {
+        vfxEngine.render(ctx, 'front');
+      }
+
       // Reset camera shake before full-screen flash / HUD / Calligraphy
       ctx.translate(-shakeX, -shakeY);
 
       // Son Goku full-screen speed lines, impact flash & top skill callout badge
       if (isGokuHero) {
         drawGokuOverlayEffects(ctx, s.gokuVfx, { rawDt, width, height });
+      }
+
+      // Crisp short impact flash on critical hits, high combos & Boss K.O.
+      if (s.critFlashTimer > 0 && s.critFlashAlpha > 0 && !reducedMotion) {
+        const flashRatio = s.critFlashMaxTime > 0 ? s.critFlashTimer / s.critFlashMaxTime : 0;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = flashRatio * s.critFlashAlpha;
+        ctx.fillStyle = s.critFlashColor;
+        ctx.fillRect(0, 0, width, height);
+        ctx.restore();
       }
 
       // --- LAYER 8: THUẤN SÁT 80ms DIM + FULL-FRAME GOLDEN SWORD-SLASH ---
